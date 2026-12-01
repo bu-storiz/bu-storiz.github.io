@@ -9,6 +9,11 @@ import { useAppConfig } from './lib/appConfig'
 import { supabase } from './lib/supabase'
 import { safeName } from './lib/safe'
 
+window.addEventListener('vite:preloadError', (event: Event) => {
+  event.preventDefault()
+  window.location.reload()
+})
+
 const HomePage=lazy(()=>import('./pages/HomePage'))
 const WelcomePage=lazy(()=>import('./pages/WelcomePage'))
 const ImportPage=lazy(()=>import('./pages/ImportPage'))
