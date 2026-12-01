@@ -16,6 +16,8 @@ export default function Layout({ children }: { children: ReactNode }) {
   const profile = useProfile()
   const [collapsed, setCollapsed] = useState(getCollapsed)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [focusMode, setFocusMode] = useState(false)
+  const focusAvailable = loc.pathname.startsWith('/quiz/') || loc.pathname.startsWith('/study/') || loc.pathname.startsWith('/resume/')
   const toggleSidebar = () => setCollapsed(value => {
     const next = !value
     try { localStorage.setItem('med-quiz:sidebar-collapsed', String(next)) } catch { /* Storage can be disabled. */ }
@@ -39,6 +41,13 @@ export default function Layout({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => { closeMobileMenu() }, [loc.pathname])
+  useEffect(() => { setFocusMode(false) }, [loc.pathname])
+  useEffect(() => {
+    if (!focusMode) return
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setFocusMode(false) }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [focusMode])
   useEffect(() => {
     if (!mobileMenuOpen) return
     const onKeyDown = (event: KeyboardEvent) => {
@@ -48,7 +57,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [mobileMenuOpen])
 
-  return <div className={'site-layout ' + (collapsed ? 'sidebar-collapsed' : '')}>
+  return <div className={'site-layout ' + (collapsed ? 'sidebar-collapsed ' : '') + (focusMode ? 'focus-mode' : '')}>
     <aside className="sidebar">
       <div className="sidebar-brand-row">
         <Link className="brand" to="/">✚<span> San Quiz</span></Link>
@@ -75,11 +84,12 @@ export default function Layout({ children }: { children: ReactNode }) {
       <div id="mobile-page-menu" className={'mobile-menu-panel ' + (mobileMenuOpen ? 'is-open' : '')} aria-hidden={!mobileMenuOpen}>
         <div className="mobile-menu-inner"><nav className="mobile-menu-links" aria-label={t('mobileMenu')}>
           {links.map(({ path, label, icon }) => <Link key={path} to={path} tabIndex={mobileMenuOpen ? 0 : -1} aria-current={loc.pathname === path ? 'page' : undefined} className={loc.pathname === path ? 'active' : ''} onClick={closeMobileMenu}>
-            <span aria-hidden="true">{icon}</span><span>{label}</span>{loc.pathname === path && <span className="mobile-menu-check" aria-hidden="true">✓</span>}
+            <span className="nav-icon" aria-hidden="true">{icon === 'user' ? <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.5-3.5 3-5.5 7-5.5s6.5 2 7 5.5"/></svg> : icon === 'admin' ? <svg viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5.2-3.3 8.5-8 10-4.7-1.5-8-4.8-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg> : icon}</span><span>{label}</span>{loc.pathname === path && <span className="mobile-menu-check" aria-hidden="true">✓</span>}
           </Link>)}
         </nav></div>
       </div>
       <section className="page-content" key={loc.pathname}>{children}</section>
+      {focusAvailable && <button type="button" className="btn focus-mode-toggle" onClick={() => setFocusMode(value => !value)} aria-pressed={focusMode}>{focusMode ? 'Выйти из фокуса' : '⛶ Фокус'}</button>}
       <AdSlot position="bottom"/><footer className="footer"/>
     </main>
     <TransitionAd/>
