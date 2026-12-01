@@ -149,7 +149,7 @@ body:has(.question-card) .page-content>h1{font-size:clamp(1.35rem,2.4vw,1.85rem)
 .focus-mode .sidebar,.focus-mode .topbar,.focus-mode .ad-slot,.focus-mode .footer{display:none!important}
 .focus-mode .app-shell{display:block;min-height:100dvh;padding:clamp(1rem,3vw,3rem)}
 .focus-mode .page-content{width:min(100%,78rem);max-width:78rem;margin:0 auto;padding-top:2.5rem}
-.focus-mode-toggle{position:fixed;z-index:20;top:max(.8rem,env(safe-area-inset-top));right:max(.8rem,env(safe-area-inset-right));box-shadow:0 8px 24px rgba(18,38,75,.14);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.focus-mode-toggle{position:fixed;z-index:20;top:max(.8rem,env(safe-area-inset-top));left:50%;right:auto;transform:translateX(-50%);box-shadow:0 8px 24px rgba(18,38,75,.14);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
 .focus-mode .study-layout{grid-template-columns:minmax(0,1fr)}
 .focus-mode .study-outline{display:none}
 .focus-mode .study-card{min-height:min(76dvh,52rem)}
