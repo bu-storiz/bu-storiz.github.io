@@ -18,6 +18,16 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [focusMode, setFocusMode] = useState(false)
   const focusAvailable = loc.pathname.startsWith('/quiz/') || loc.pathname.startsWith('/study/') || loc.pathname.startsWith('/resume/')
+  const toggleFocusMode = async (): Promise<void> => {
+    if (focusMode) {
+      setFocusMode(false)
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined)
+      return
+    }
+    setFocusMode(true)
+    const target = document.querySelector<HTMLElement>('.site-layout')
+    if (target?.requestFullscreen) await target.requestFullscreen().catch(() => undefined)
+  }
   const toggleSidebar = () => setCollapsed(value => {
     const next = !value
     try { localStorage.setItem('med-quiz:sidebar-collapsed', String(next)) } catch { /* Storage can be disabled. */ }
@@ -41,7 +51,15 @@ export default function Layout({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => { closeMobileMenu() }, [loc.pathname])
-  useEffect(() => { setFocusMode(false) }, [loc.pathname])
+  useEffect(() => {
+    setFocusMode(false)
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+  }, [loc.pathname])
+  useEffect(() => {
+    const syncFullscreen = (): void => { if (!document.fullscreenElement) setFocusMode(false) }
+    document.addEventListener('fullscreenchange', syncFullscreen)
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen)
+  }, [])
   useEffect(() => {
     if (!focusMode) return
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setFocusMode(false) }
@@ -89,7 +107,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </nav></div>
       </div>
       <section className="page-content" key={loc.pathname}>{children}</section>
-      {focusAvailable && <button type="button" className="btn focus-mode-toggle" onClick={() => setFocusMode(value => !value)} aria-pressed={focusMode}>{focusMode ? 'Выйти из фокуса' : '⛶ Фокус'}</button>}
+      {focusAvailable && <button type="button" className="btn focus-mode-toggle" onClick={() => void toggleFocusMode()} aria-pressed={focusMode}>{focusMode ? 'Выйти из фокуса' : '⛶ Фокус'}</button>}
       <AdSlot position="bottom"/><footer className="footer"/>
     </main>
     <TransitionAd/>
