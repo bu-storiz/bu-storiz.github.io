@@ -4,6 +4,7 @@ import { useI18n } from '../lib/useI18n'
 import QuickSettings from './QuickSettings'
 import AdSlot from './AdSlot'
 import TransitionAd from './TransitionAd'
+import MonetagAds from './MonetagAds'
 import { useProfile } from '../lib/cloud'
 
 const getCollapsed = (): boolean => {
@@ -108,7 +109,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       </div>
       <section className="page-content" key={loc.pathname}>{children}</section>
       {focusAvailable && <button type="button" className="btn focus-mode-toggle" onClick={() => void toggleFocusMode()} aria-pressed={focusMode}>{focusMode ? 'Выйти из фокуса' : '⛶ Фокус'}</button>}
-      <AdSlot position="bottom"/><footer className="footer"/>
+      <MonetagAds/><AdSlot position="bottom"/><footer className="footer"/>
     </main>
     <TransitionAd/>
   </div>
