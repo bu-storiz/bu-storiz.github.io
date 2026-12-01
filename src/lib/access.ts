@@ -1,0 +1,1 @@
+import{useAuth}from'../context/AuthContext';export function useAccess(){const{user}=useAuth();const guest=Boolean(user?.is_anonymous);return{tier:guest?'guest':'user',maxTopics:guest?1:10,adsEnabled:true,banned:false,isAdmin:false}}export function useTopicUsage(){const{maxTopics}=useAccess();return{count:0,max:maxTopics,full:false}}

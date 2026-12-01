@@ -1,0 +1,103 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import EmptyState from '../components/EmptyState'
+import { getUnfinishedAttempts } from '../db/progress'
+import { getTopics } from '../db/topics'
+import { friendly } from '../lib/dbErrors'
+import { useAppConfig } from '../lib/appConfig'
+import { useI18n } from '../lib/useI18n'
+import { currentLanguage, readSetting, writeSetting } from '../lib/settings'
+import type { Attempt, QuizMode, Topic } from '../types/quiz'
+import { supabase } from '../lib/supabase'
+
+interface ChapterNameRow { id: string; topic_id: string; name: string }
+
+export default function HomePage() {
+  const { t, lang } = useI18n()
+  const { announcement } = useAppConfig()
+  const [topics, setTopics] = useState<Topic[]>([])
+  const [attempts, setAttempts] = useState<Attempt[]>([])
+  const [chapterNames, setChapterNames] = useState<Record<string, string>>({})
+  const [showAll, setShowAll] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [announcementClosed, setAnnouncementClosed] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    void Promise.all([getTopics(), getUnfinishedAttempts()])
+      .then(async ([topicRows, attemptRows]) => {
+        const chapterIds = [...new Set(attemptRows.flatMap(attempt => attempt.chapter_id ? [attempt.chapter_id] : []))]
+        let chapterMap: Record<string, string> = {}
+        if (supabase && chapterIds.length > 0) {
+          const { data, error: chaptersError } = await supabase
+            .from('chapters')
+            .select('id,topic_id,name')
+            .in('id', chapterIds)
+          if (chaptersError) throw chaptersError
+          const rows = (data ?? []) as ChapterNameRow[]
+          chapterMap = Object.fromEntries(rows.map(row => [`${row.topic_id}:${row.id}`, row.name]))
+        }
+        if (!active) return
+        setTopics(topicRows)
+        setAttempts(attemptRows.slice(0, 3))
+        setChapterNames(chapterMap)
+      })
+      .catch(cause => {
+        if (active) setError(friendly(cause, currentLanguage()))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [refreshKey])
+
+  const visibleTopics = showAll ? topics : topics.slice(0, 5)
+  const elapsed = (startedAt: number): string => {
+    const minutes = Math.max(0, Math.floor((Date.now() - startedAt) / 60000))
+    const formatter = new Intl.RelativeTimeFormat(lang === 'ru' ? 'ru' : lang === 'ro' ? 'ro' : 'en', { numeric: 'auto' })
+    if (minutes < 1) return formatter.format(0, 'minute')
+    if (minutes < 60) return formatter.format(-minutes, 'minute')
+    const hours = Math.floor(minutes / 60)
+    if (hours < 24) return formatter.format(-hours, 'hour')
+    return formatter.format(-Math.floor(hours / 24), 'day')
+  }
+  const modeKey = (mode: QuizMode) => ({
+    learning: 'modeLearning', exam: 'modeExam', difficult: 'modeDifficult', mistakes: 'modeMistakes'
+  } as const)[mode]
+
+  return <>
+    <h1>{t('welcome')}</h1>
+    {announcement?.active && announcement.body && !announcementClosed && readSetting<string>('announcement-hidden', '') !== announcement.updated_at &&
+      <div className="alert">{announcement.body}<button className="btn" onClick={() => { writeSetting('announcement-hidden', announcement.updated_at); setAnnouncementClosed(true) }}>{t('hide')}</button></div>}
+    <p className="muted">{t('intro')}</p>
+    {error && <div className="alert error" role="alert"><p>{error}</p><button className="btn" onClick={() => setRefreshKey(value => value + 1)}>{t('reload')}</button></div>}
+    {loading ? <EmptyState>{t('loading')}</EmptyState> : <>
+      <section className="home-topics">
+        <div className="home-section-heading"><h2>{t('myTopics')}</h2><span className="pill">{topics.length}</span></div>
+        {topics.length === 0 ? <EmptyState>{t('noTopicsDescription')}</EmptyState> :
+          <div className="home-topic-grid">{visibleTopics.map(topic => <article className="card row topic-card" key={topic.id}>
+            <div className="home-topic-copy"><h3>{topic.name}</h3><small className="muted">{t('sectionCount', { n: topic.chapter_count })} · {t('questionCount', { n: topic.question_count })}</small></div>
+            <Link className="btn primary" to={`/topic/${topic.id}`}>{t('open')}</Link>
+          </article>)}</div>}
+        {topics.length > 5 && <button className="btn home-expand" aria-expanded={showAll} onClick={() => setShowAll(value => !value)}>{showAll ? 'Свернуть темы' : 'Показать все темы'}<span className={showAll ? 'rotated' : ''} aria-hidden="true">⌄</span></button>}
+      </section>
+      <section className="home-resume">
+        <div className="home-section-heading"><h2>{t('resume')}</h2><span className="pill">{attempts.length}</span></div>
+        {attempts.length === 0 ? <div className="card muted">Нет незавершённых квизов</div> : attempts.map(attempt => {
+          const topic = topics.find(item => item.id === attempt.topic_id)
+          const chapter = attempt.chapter_id ? chapterNames[`${attempt.topic_id}:${attempt.chapter_id}`] ?? t('chapters') : t('allTopic')
+          return <article className="card resume-card" key={attempt.id}>
+            <div className="resume-main"><strong>{topic?.name ?? t('theme')}</strong><span className="pill">{t(modeKey(attempt.mode))}</span></div>
+            <div className="resume-details"><span>{chapter}</span><span>{t('questionOf', { current: attempt.current_index + 1, total: attempt.question_ids.length })}</span><span>{elapsed(attempt.started_at)}</span></div>
+            <Link className="btn primary" to={`/resume/${attempt.id}`}>{t('continue')}</Link>
+          </article>
+        })}
+      </section>
+      <div className="home-add-test"><Link className="btn primary" to="/import">＋ {t('addTopic')}</Link></div>
+    </>}
+  </>
+}

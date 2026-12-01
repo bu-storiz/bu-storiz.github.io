@@ -1,0 +1,1 @@
+@import './tokens.css';.cloud-status{font-size:.9rem;color:var(--muted)}.usage{height:.5rem;border-radius:1rem;background:var(--surface-3);overflow:hidden}.usage>span{display:block;height:100%;background:var(--brand)}

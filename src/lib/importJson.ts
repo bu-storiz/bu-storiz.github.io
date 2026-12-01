@@ -1,0 +1,2 @@
+import { normalizeImport, type ImportResult } from './importSchema'
+export function parseQuizText(source:string):{ok:true;result:ImportResult}|{ok:false;error:string}{try{const clean=source.replace(/^\uFEFF/,'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');return {ok:true,result:normalizeImport(JSON.parse(clean) as unknown)}}catch(e){return {ok:false,error:e instanceof Error?e.message:'Не удалось разобрать файл'}}}
