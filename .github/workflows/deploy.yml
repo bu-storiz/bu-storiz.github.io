@@ -37,4 +37,28 @@ jobs:
           path: dist
       - id: deployment
         uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - name: Wait before retrying Pages deployment
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 5
+      - id: deployment_retry_1
+        name: Retry Pages deployment (1)
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - name: Wait before second retry
+        if: steps.deployment_retry_1.outcome == 'failure'
+        run: sleep 20
+      - id: deployment_retry_2
+        name: Retry Pages deployment (2)
+        if: steps.deployment_retry_1.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - name: Wait before final retry
+        if: steps.deployment_retry_2.outcome == 'failure'
+        run: sleep 60
+      - id: deployment_retry_3
+        name: Retry Pages deployment (3)
+        if: steps.deployment_retry_2.outcome == 'failure'
+        uses: actions/deploy-pages@v5
 
