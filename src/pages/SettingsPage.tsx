@@ -1,9 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { useAuth } from '../context/AuthContext'
 import { useI18n } from '../lib/useI18n'
 import { getScale, getTheme, setScale, setTheme, type Theme } from '../lib/theme'
 import { rpc } from '../db/api'
 import { friendly } from '../lib/dbErrors'
 import { currentLanguage } from '../lib/settings'
+import { supabase } from '../lib/supabase'
 
 const supportUrl = import.meta.env.VITE_SUPPORT_URL?.trim() ?? ''
 const isSupportUrl = (value: string): boolean => {
@@ -17,9 +20,24 @@ const isSupportUrl = (value: string): boolean => {
 
 export default function SettingsPage() {
   const { t, lang, set } = useI18n()
+  const { user } = useAuth()
   const [message, setMessage] = useState('')
   const [scale, setScaleState] = useState(getScale())
   const [theme, setThemeState] = useState<Theme>(getTheme())
+  const [reportOpen, setReportOpen] = useState(false)
+  const [reportSubject, setReportSubject] = useState('')
+  const [reportMessage, setReportMessage] = useState('')
+  const [reportResult, setReportResult] = useState('')
+  const [reportBusy, setReportBusy] = useState(false)
+
+  useEffect(() => {
+    if (!reportOpen) return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && !reportBusy) setReportOpen(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [reportOpen, reportBusy])
 
   const reset = async (): Promise<void> => {
     if (!window.confirm(t('confirmReset'))) return
@@ -27,6 +45,34 @@ export default function SettingsPage() {
       await rpc<void>('reset_my_progress', {})
       setMessage(t('progressReset'))
     } catch (cause) { setMessage(friendly(cause, currentLanguage())) }
+  }
+
+  const sendReport = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault()
+    if (!user || !supabase) {
+      setReportResult(t('reportSendError'))
+      return
+    }
+    setReportBusy(true)
+    setReportResult('')
+    const nickname = user.user_metadata.nickname
+    const reporter = user.email ?? (typeof nickname === 'string' ? nickname : t('reporterGuest'))
+    try {
+      const { error } = await supabase.from('reports').insert({
+        reporter,
+        topic_name: reportSubject.trim(),
+        question_text: t('settingsReportContext'),
+        message: reportMessage.trim()
+      })
+      if (error) throw error
+      setReportResult(t('reportSent'))
+      setReportSubject('')
+      setReportMessage('')
+    } catch (cause) {
+      setReportResult(friendly(cause, currentLanguage()))
+    } finally {
+      setReportBusy(false)
+    }
   }
 
   return <>
@@ -43,7 +89,20 @@ export default function SettingsPage() {
       <article className="card settings-card support-card"><span className="settings-card-icon support-icon" aria-hidden="true">♡</span><span className="support-eyebrow">SAN QUIZ</span><h2>{t('supportTitle')}</h2><p className="muted">{t('supportDescription')}</p>
         {isSupportUrl(supportUrl) ? <a className="btn primary support-button" href={supportUrl} target="_blank" rel="noopener noreferrer">{t('supportButton')} <span aria-hidden="true">↗</span></a> : <p className="support-setup-hint">{t('supportSetupHint')}</p>}
       </article>
+      <article className="card settings-card settings-report-card"><span className="settings-card-icon" aria-hidden="true">✉</span><h2>{t('sendReportTitle')}</h2><p className="muted">{t('sendReportDescription')}</p><button className="btn primary settings-report-button" type="button" onClick={() => { setReportResult(''); setReportOpen(true) }}>{t('reportProblem')}</button></article>
       <article className="card settings-card settings-progress-card"><span className="settings-card-icon">↻</span><h2>{t('resetProgress')}</h2><p className="muted">{t('resetProgressDescription')}</p><button className="btn danger" type="button" onClick={() => void reset()}>{t('resetProgress')}</button>{message && <p className="alert" role="status">{message}</p>}</article>
     </section>
+    {reportOpen && createPortal(<div className="report-modal-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !reportBusy) setReportOpen(false) }}>
+      <section className="report-modal card" role="dialog" aria-modal="true" aria-labelledby="settings-report-title">
+        <div className="report-modal-heading"><span className="settings-card-icon" aria-hidden="true">✉</span><button className="report-modal-close" type="button" aria-label={t('closeSettings')} disabled={reportBusy} onClick={() => setReportOpen(false)}>×</button></div>
+        <h2 id="settings-report-title">{t('sendReportTitle')}</h2><p className="muted">{t('sendReportDescription')}</p>
+        <form className="settings-report-form" onSubmit={event => void sendReport(event)}>
+          <label className="field">{t('reportSubject')}<input required maxLength={120} value={reportSubject} onChange={event => setReportSubject(event.target.value)} /></label>
+          <label className="field">{t('reportText')}<textarea required maxLength={1000} rows={5} value={reportMessage} onChange={event => setReportMessage(event.target.value)} /></label>
+          {reportResult && <p className={`alert ${reportResult === t('reportSent') ? 'success' : 'error'}`} role="status">{reportResult}</p>}
+          <div className="report-modal-actions"><button className="btn" type="button" disabled={reportBusy} onClick={() => setReportOpen(false)}>{t('cancel')}</button><button className="btn primary" type="submit" disabled={reportBusy}>{reportBusy ? t('loading') : t('send')}</button></div>
+        </form>
+      </section>
+    </div>, document.body)}
   </>
 }

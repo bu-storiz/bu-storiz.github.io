@@ -5,7 +5,8 @@ const isWebUrl = (value: string): boolean => {
   try { return ['https:', 'http:'].includes(new URL(value).protocol) } catch { return false }
 }
 
-export const adsConfigured = isWebUrl(image) && isWebUrl(target)
+export const monetagConfigured = true
+export const adsConfigured = (isWebUrl(image) && isWebUrl(target)) || monetagConfigured
 
 export async function detectAdBlock(): Promise<boolean> {
   if (!adsConfigured || !navigator.onLine) return false

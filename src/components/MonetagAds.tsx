@@ -14,7 +14,7 @@ export default function MonetagAds() {
 
   useEffect(() => {
     const restricted = restrictedPath(pathname) || profile?.role === 'admin' || profile?.ads_disabled === true
-    if (restricted || document.getElementById(VIGNETTE_SCRIPT_ID)) return
+    if (restricted || !profile || document.getElementById(VIGNETTE_SCRIPT_ID)) return
 
     // Vignette is a page-level banner and does not need the MultiTag service worker.
     // Keep it as a single script; route changes must never trigger a document reload.

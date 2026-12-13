@@ -25,6 +25,12 @@ export default function HomePage() {
   const [error, setError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
   const [announcementClosed, setAnnouncementClosed] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 10_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -70,6 +76,8 @@ export default function HomePage() {
   const modeKey = (mode: QuizMode) => ({
     learning: 'modeLearning', exam: 'modeExam', difficult: 'modeDifficult', mistakes: 'modeMistakes'
   } as const)[mode]
+  const announcementAge = announcement ? now - Date.parse(announcement.updated_at) : Number.POSITIVE_INFINITY
+  const announcementVisible = Boolean(announcement?.active && announcement.body.trim() && announcementAge >= 0 && announcementAge < 10 * 60 * 1000 && !announcementClosed && readSetting<string>('announcement-hidden', '') !== announcement.updated_at)
 
   return <>
     <h1>{t('welcome')}</h1>
@@ -82,9 +90,13 @@ export default function HomePage() {
       </ul>
       <p className="guest-home-footnote">{t('guestHomeUpgrade')}</p>
     </section>}
-    {announcement?.active && announcement.body && !announcementClosed && readSetting<string>('announcement-hidden', '') !== announcement.updated_at &&
-      <div className="alert">{announcement.body}<button className="btn" onClick={() => { writeSetting('announcement-hidden', announcement.updated_at); setAnnouncementClosed(true) }}>{t('hide')}</button></div>}
-    <p className="muted">{t('intro')}</p>
+    {announcementVisible && announcement &&
+      <section className="developer-announcement" aria-label={t('developerAnnouncement')}>
+        <div className="developer-announcement-mark" aria-hidden="true">✦</div>
+        <div className="developer-announcement-copy"><span>{t('developerAnnouncement')}</span><p>{announcement.body}</p></div>
+        <button className="developer-announcement-close" type="button" aria-label={t('hide')} onClick={() => { writeSetting('announcement-hidden', announcement.updated_at); setAnnouncementClosed(true) }}>×</button>
+      </section>}
+    {!announcementVisible && <p className="muted">{t('intro')}</p>}
     {error && <div className="alert error" role="alert"><p>{error}</p><button className="btn" onClick={() => setRefreshKey(value => value + 1)}>{t('reload')}</button></div>}
     {loading ? <EmptyState>{t('loading')}</EmptyState> : <>
       <section className="home-topics">
