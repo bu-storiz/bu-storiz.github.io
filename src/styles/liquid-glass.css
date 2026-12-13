@@ -81,7 +81,12 @@ input:focus, textarea:focus, select:focus { background: var(--surface); border-c
 .shuffle-setting { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.8rem .9rem; border:1px solid var(--line); border-radius:.8rem; background:color-mix(in srgb,var(--surface) 84%,transparent); }
 .shuffle-setting>span { display:grid; gap:.2rem; min-width:0; }
 .shuffle-setting small { color:var(--muted); font-weight:400; line-height:1.4; }
-.shuffle-setting input { width:1.2rem; height:1.2rem; margin:0; accent-color:var(--brand); flex:0 0 auto; }
+.shuffle-setting input { appearance:none; display:grid; place-items:center; width:1.35rem; height:1.35rem; margin:0; padding:0; border:1px solid color-mix(in srgb,var(--muted) 35%,var(--line)); border-radius:.42rem; background:color-mix(in srgb,var(--surface) 80%,transparent); box-shadow:inset 0 1px 2px rgba(30,50,83,.08); flex:0 0 auto; cursor:pointer; transition:background .26s cubic-bezier(.22,1,.36,1),border-color .26s ease,box-shadow .26s ease,transform .26s cubic-bezier(.22,1,.36,1); }
+.shuffle-setting input::after { content:""; width:.33rem; height:.58rem; border:solid #fff; border-width:0 2px 2px 0; transform:translateY(-1px) rotate(45deg) scale(.2); opacity:0; transition:transform .28s cubic-bezier(.22,1,.36,1),opacity .18s ease; }
+.shuffle-setting input:checked { background:linear-gradient(145deg,color-mix(in srgb,var(--brand) 78%,white),var(--brand)); border-color:var(--brand); box-shadow:0 4px 12px color-mix(in srgb,var(--brand) 26%,transparent),inset 0 1px 0 rgba(255,255,255,.32); transform:scale(1.04); }
+.shuffle-setting input:checked::after { transform:translateY(-1px) rotate(45deg) scale(1); opacity:1; }
+.shuffle-setting input:active { transform:scale(.9); }
+.shuffle-setting:has(input:checked) { border-color:color-mix(in srgb,var(--brand) 24%,var(--line)); background:linear-gradient(120deg,color-mix(in srgb,var(--brand) 8%,var(--surface)),var(--surface)); }
 .quiz-progress-track { position:relative; cursor:pointer; touch-action:pan-y; outline:none; }
 .quiz-progress-track::after { position:absolute; inset:-.45rem 0; content:""; }
 .quiz-progress-track:focus-visible { outline:3px solid color-mix(in srgb,var(--brand) 62%,transparent); outline-offset:4px; }
@@ -90,3 +95,12 @@ input:focus, textarea:focus, select:focus { background: var(--surface); border-c
 @media(prefers-reduced-motion:reduce){.quiz-progress-track i{transition:none}}
 @media (max-width: 899px) { .sidebar { -webkit-backdrop-filter: none; backdrop-filter: none; } }
 @media (prefers-reduced-motion: reduce) { .page-content { animation: none; } .btn, .nav a, .chapter-choice, .mode-card, .home-topic-grid .topic-card, .resume-card, .question-option, .file-drop { transition: none; } }
+.guest-home-notice { position:relative; overflow:hidden; border:1px solid color-mix(in srgb,var(--brand) 34%,var(--line)); border-left:4px solid var(--brand); background:linear-gradient(115deg,color-mix(in srgb,var(--brand) 9%,var(--surface)),color-mix(in srgb,var(--surface) 97%,transparent) 54%); box-shadow:0 18px 42px rgba(35,75,150,.12),inset 0 1px 0 var(--glass-highlight); }
+.guest-home-notice::after { position:absolute; top:-4rem; right:-3rem; width:12rem; height:12rem; border-radius:50%; background:radial-gradient(circle,color-mix(in srgb,var(--brand) 12%,transparent),transparent 70%); content:""; pointer-events:none; }
+.guest-home-heading,.guest-home-points { position:relative; z-index:1; }
+.guest-home-eyebrow { font-size:.78rem; }
+.guest-home-heading h2 { font-size:clamp(1.15rem,2vw,1.35rem); }
+.guest-home-points li { background:color-mix(in srgb,var(--surface) 90%,transparent); }
+.guest-home-footnote { position:relative; z-index:1; padding:.7rem .85rem; border-radius:.7rem; background:color-mix(in srgb,var(--brand) 7%,var(--surface)); color:var(--ink); font-weight:600; }
+.prompt-instructions { background:var(--surface-2); border-color:color-mix(in srgb,var(--brand) 18%,var(--line)); box-shadow:inset 0 1px 0 var(--glass-highlight); }
+.prompt-instructions-toggle { background:linear-gradient(100deg,color-mix(in srgb,var(--brand) 7%,var(--surface-2)),var(--surface-2)); }
