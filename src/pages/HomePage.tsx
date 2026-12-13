@@ -9,11 +9,13 @@ import { useI18n } from '../lib/useI18n'
 import { currentLanguage, readSetting, writeSetting } from '../lib/settings'
 import type { Attempt, QuizMode, Topic } from '../types/quiz'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../context/AuthContext'
 
 interface ChapterNameRow { id: string; topic_id: string; name: string }
 
 export default function HomePage() {
   const { t, lang } = useI18n()
+  const { user } = useAuth()
   const { announcement } = useAppConfig()
   const [topics, setTopics] = useState<Topic[]>([])
   const [attempts, setAttempts] = useState<Attempt[]>([])
@@ -71,6 +73,15 @@ export default function HomePage() {
 
   return <>
     <h1>{t('welcome')}</h1>
+    {user?.is_anonymous && <section className="card guest-home-notice" aria-labelledby="guest-home-title">
+      <div className="guest-home-heading"><span className="guest-home-icon" aria-hidden="true">✦</span><div><p className="guest-home-eyebrow">{t('guestMode')}</p><h2 id="guest-home-title">{t('guestHomeTitle')}</h2></div></div>
+      <ul className="guest-home-points">
+        <li><span className="guest-point-icon" aria-hidden="true">◈</span><span>{t('guestHomeLimit')}</span></li>
+        <li><span className="guest-point-icon" aria-hidden="true">◉</span><span>{t('guestHomeAds')}</span></li>
+        <li><span className="guest-point-icon" aria-hidden="true">◷</span><span>{t('guestHomeExpiry')}</span></li>
+      </ul>
+      <p className="guest-home-footnote">{t('guestHomeUpgrade')}</p>
+    </section>}
     {announcement?.active && announcement.body && !announcementClosed && readSetting<string>('announcement-hidden', '') !== announcement.updated_at &&
       <div className="alert">{announcement.body}<button className="btn" onClick={() => { writeSetting('announcement-hidden', announcement.updated_at); setAnnouncementClosed(true) }}>{t('hide')}</button></div>}
     <p className="muted">{t('intro')}</p>

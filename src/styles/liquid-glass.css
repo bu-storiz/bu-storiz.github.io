@@ -1,0 +1,82 @@
+/* Liquid Glass inspired visual layer. Keep blur on large surfaces only so iPad Safari stays responsive. */
+:root {
+  --canvas: #eef3fb;
+  --glass-surface: rgba(255, 255, 255, .72);
+  --glass-stroke: rgba(255, 255, 255, .82);
+  --glass-highlight: rgba(255, 255, 255, .72);
+  --glass-shadow: 0 18px 48px rgba(38, 57, 91, .10), 0 2px 8px rgba(38, 57, 91, .05);
+  --glass-focus: 0 0 0 4px color-mix(in srgb, var(--brand) 18%, transparent);
+  background-color: var(--canvas);
+  background-image: radial-gradient(ellipse at 8% 8%, rgba(119, 165, 255, .16), transparent 34rem), radial-gradient(ellipse at 92% 38%, rgba(165, 143, 255, .12), transparent 32rem), radial-gradient(ellipse at 42% 96%, rgba(104, 203, 226, .12), transparent 38rem);
+  background-attachment: fixed;
+}
+html[data-theme=dark] {
+  --canvas: #0c1423;
+  --glass-surface: rgba(24, 36, 57, .84);
+  --glass-stroke: rgba(255, 255, 255, .13);
+  --glass-highlight: rgba(255, 255, 255, .12);
+  --glass-shadow: 0 20px 56px rgba(0, 0, 0, .30), 0 2px 8px rgba(0, 0, 0, .18);
+  background-color: var(--canvas);
+  background-image: radial-gradient(ellipse at 7% 8%, rgba(45, 104, 191, .22), transparent 34rem), radial-gradient(ellipse at 92% 40%, rgba(105, 75, 173, .17), transparent 32rem), radial-gradient(ellipse at 45% 96%, rgba(36, 127, 156, .12), transparent 38rem);
+}
+body { background: transparent; }
+.site-layout { background: transparent; }
+.sidebar {
+  background: color-mix(in srgb, var(--surface) 76%, transparent);
+  border-right-color: color-mix(in srgb, var(--line) 70%, transparent);
+  box-shadow: 12px 0 42px rgba(35, 54, 91, .055), inset -1px 0 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  backdrop-filter: blur(24px) saturate(165%);
+}
+.app-shell { background: transparent; }
+.page-content { animation: glass-page-arrive .42s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes glass-page-arrive { from { opacity: 0; transform: translateY(8px) scale(.994); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.card {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--surface) 94%, var(--brand) 6%), color-mix(in srgb, var(--surface) 97%, transparent));
+  border-color: color-mix(in srgb, var(--line) 68%, var(--glass-stroke));
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+}
+.btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 84%, white 16%), color-mix(in srgb, var(--surface-2) 86%, var(--surface)));
+  border-color: color-mix(in srgb, var(--line) 72%, var(--glass-stroke));
+  box-shadow: 0 5px 14px rgba(34, 54, 91, .075), inset 0 1px 0 var(--glass-highlight);
+  transition: transform .24s cubic-bezier(.22, 1, .36, 1), color .24s ease, background .24s ease, border-color .24s ease, box-shadow .24s ease;
+}
+.btn:hover { transform: translateY(-1px); background: linear-gradient(180deg, var(--surface), var(--surface-2)); border-color: color-mix(in srgb, var(--brand) 28%, var(--line)); box-shadow: 0 9px 22px rgba(34, 54, 91, .11), inset 0 1px 0 var(--glass-highlight); }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: linear-gradient(150deg, color-mix(in srgb, var(--brand) 82%, white), var(--brand) 62%, color-mix(in srgb, var(--brand) 77%, #152b78)); border-color: color-mix(in srgb, var(--brand) 78%, white); box-shadow: 0 8px 18px color-mix(in srgb, var(--brand) 22%, transparent), inset 0 1px 0 rgba(255,255,255,.36); }
+.btn.primary:hover { background: linear-gradient(150deg, color-mix(in srgb, var(--brand-hover) 82%, white), var(--brand-hover) 62%, color-mix(in srgb, var(--brand-hover) 77%, #152b78)); }
+.btn.danger { box-shadow: inset 0 1px 0 rgba(255,255,255,.36), 0 5px 14px rgba(180, 40, 55, .08); }
+.pill { border: 1px solid color-mix(in srgb, var(--line) 75%, var(--glass-stroke)); background: color-mix(in srgb, var(--surface-3) 78%, transparent); box-shadow: inset 0 1px 0 var(--glass-highlight); }
+input, textarea, select {
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  border-color: color-mix(in srgb, var(--line) 76%, var(--glass-stroke));
+  box-shadow: inset 0 1px 2px rgba(30, 50, 83, .035), inset 0 1px 0 var(--glass-highlight);
+  transition: background .22s ease, border-color .22s ease, box-shadow .22s ease;
+}
+input:focus, textarea:focus, select:focus { background: var(--surface); border-color: color-mix(in srgb, var(--brand) 58%, var(--line)); box-shadow: var(--glass-focus), inset 0 1px 0 var(--glass-highlight); }
+.nav { gap: .5rem; }
+.nav a { border: 1px solid transparent; transition: transform .24s cubic-bezier(.22, 1, .36, 1), background .24s, border-color .24s, box-shadow .24s; }
+.nav a:hover { transform: translateX(2px); border-color: color-mix(in srgb, var(--line) 66%, transparent); background: color-mix(in srgb, var(--surface) 68%, transparent); box-shadow: inset 0 1px 0 var(--glass-highlight); }
+.nav a.active { background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 88%, white), var(--brand)); border-color: color-mix(in srgb, var(--brand) 68%, white); box-shadow: 0 7px 18px color-mix(in srgb, var(--brand) 20%, transparent), inset 0 1px 0 rgba(255,255,255,.3); }
+.chapter-choice, .mode-card, .home-topic-grid .topic-card, .resume-card, .study-entry, .study-outline {
+  border-color: color-mix(in srgb, var(--line) 72%, var(--glass-stroke));
+  background: linear-gradient(145deg, color-mix(in srgb, var(--surface) 93%, var(--brand) 7%), color-mix(in srgb, var(--surface) 97%, transparent));
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  transition: transform .3s cubic-bezier(.22, 1, .36, 1), border-color .25s ease, box-shadow .3s ease, background .25s ease;
+}
+.chapter-choice:hover, .mode-card:hover, .home-topic-grid .topic-card:hover, .resume-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--brand) 34%, var(--line)); box-shadow: 0 20px 44px rgba(38, 57, 91, .13), inset 0 1px 0 var(--glass-highlight); }
+.chapter-choice.selected { border-color: color-mix(in srgb, var(--brand) 66%, var(--line)); background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 12%, var(--surface)), var(--surface)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 17%, transparent), var(--glass-shadow), inset 0 1px 0 var(--glass-highlight); }
+.question-option { background: color-mix(in srgb, var(--surface) 88%, transparent); transition: transform .24s cubic-bezier(.22, 1, .36, 1), background .24s ease, border-color .24s ease, box-shadow .24s ease; }
+.question-option:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--brand) 46%, var(--line)); box-shadow: 0 6px 16px rgba(35, 54, 91, .07); }
+.question-option.selected { box-shadow: inset 0 1px 0 var(--glass-highlight), 0 0 0 2px color-mix(in srgb, var(--brand) 13%, transparent); }
+.settings-panel { background: rgba(10, 17, 30, .42); -webkit-backdrop-filter: blur(12px) saturate(135%); backdrop-filter: blur(12px) saturate(135%); }
+.settings-panel > section { background: color-mix(in srgb, var(--surface) 96%, transparent); border-color: var(--glass-stroke); box-shadow: 0 28px 90px rgba(9, 18, 34, .24), inset 0 1px 0 var(--glass-highlight); }
+.file-drop { background: linear-gradient(145deg, color-mix(in srgb, var(--surface) 78%, transparent), color-mix(in srgb, var(--surface-2) 70%, transparent)); border-color: color-mix(in srgb, var(--brand) 25%, var(--line)); transition: transform .28s cubic-bezier(.22, 1, .36, 1), border-color .24s, background .24s, box-shadow .24s; }
+.file-drop:hover, .file-drop.drop-active { transform: translateY(-2px); border-color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, var(--surface)); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 12px 28px rgba(35, 78, 160, .09); }
+.guest-home-notice { border-color: color-mix(in srgb, var(--brand) 21%, var(--line)); box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight); }
+@media (max-width: 899px) { .sidebar { -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-reduced-motion: reduce) { .page-content { animation: none; } .btn, .nav a, .chapter-choice, .mode-card, .home-topic-grid .topic-card, .resume-card, .question-option, .file-drop { transition: none; } }
