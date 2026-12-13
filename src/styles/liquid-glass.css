@@ -78,5 +78,15 @@ input:focus, textarea:focus, select:focus { background: var(--surface); border-c
 .file-drop { background: linear-gradient(145deg, color-mix(in srgb, var(--surface) 78%, transparent), color-mix(in srgb, var(--surface-2) 70%, transparent)); border-color: color-mix(in srgb, var(--brand) 25%, var(--line)); transition: transform .28s cubic-bezier(.22, 1, .36, 1), border-color .24s, background .24s, box-shadow .24s; }
 .file-drop:hover, .file-drop.drop-active { transform: translateY(-2px); border-color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, var(--surface)); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 12px 28px rgba(35, 78, 160, .09); }
 .guest-home-notice { border-color: color-mix(in srgb, var(--brand) 21%, var(--line)); box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight); }
+.shuffle-setting { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.8rem .9rem; border:1px solid var(--line); border-radius:.8rem; background:color-mix(in srgb,var(--surface) 84%,transparent); }
+.shuffle-setting>span { display:grid; gap:.2rem; min-width:0; }
+.shuffle-setting small { color:var(--muted); font-weight:400; line-height:1.4; }
+.shuffle-setting input { width:1.2rem; height:1.2rem; margin:0; accent-color:var(--brand); flex:0 0 auto; }
+.quiz-progress-track { position:relative; cursor:pointer; touch-action:pan-y; outline:none; }
+.quiz-progress-track::after { position:absolute; inset:-.45rem 0; content:""; }
+.quiz-progress-track:focus-visible { outline:3px solid color-mix(in srgb,var(--brand) 62%,transparent); outline-offset:4px; }
+.quiz-progress-track i { transition:width .48s cubic-bezier(.22,1,.36,1); will-change:width; }
+.quiz-progress-track:active i { transition-duration:.22s; }
+@media(prefers-reduced-motion:reduce){.quiz-progress-track i{transition:none}}
 @media (max-width: 899px) { .sidebar { -webkit-backdrop-filter: none; backdrop-filter: none; } }
 @media (prefers-reduced-motion: reduce) { .page-content { animation: none; } .btn, .nav a, .chapter-choice, .mode-card, .home-topic-grid .topic-card, .resume-card, .question-option, .file-drop { transition: none; } }
