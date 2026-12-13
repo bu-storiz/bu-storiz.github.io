@@ -10,6 +10,7 @@ import { currentLanguage, readSetting, writeSetting } from '../lib/settings'
 import type { Attempt, QuizMode, Topic } from '../types/quiz'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { createTopicShare } from '../db/topicShares'
 
 interface ChapterNameRow { id: string; topic_id: string; name: string }
 
@@ -26,6 +27,10 @@ export default function HomePage() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [announcementClosed, setAnnouncementClosed] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+  const [sharingTopicId, setSharingTopicId] = useState('')
+  const [shareUrl, setShareUrl] = useState('')
+  const [shareStatus, setShareStatus] = useState('')
+  const [shareBusy, setShareBusy] = useState(false)
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 10_000)
@@ -79,6 +84,38 @@ export default function HomePage() {
   const announcementAge = announcement ? now - Date.parse(announcement.updated_at) : Number.POSITIVE_INFINITY
   const announcementVisible = Boolean(announcement?.active && announcement.body.trim() && announcementAge >= 0 && announcementAge < 10 * 60 * 1000 && !announcementClosed && readSetting<string>('announcement-hidden', '') !== announcement.updated_at)
 
+  const shareTopic = async (topicId: string): Promise<void> => {
+    setShareBusy(true)
+    setSharingTopicId(topicId)
+    setShareStatus('')
+    setShareUrl('')
+    try {
+      const token = await createTopicShare(topicId)
+      const url = `${window.location.origin}${window.location.pathname}#/share/${token}`
+      setShareUrl(url)
+      try {
+        await navigator.clipboard.writeText(url)
+        setShareStatus(t('shareCopied'))
+      } catch {
+        setShareStatus(t('shareCopyManual'))
+      }
+    } catch (cause) {
+      setShareStatus(friendly(cause, currentLanguage()))
+    } finally {
+      setShareBusy(false)
+    }
+  }
+
+  const copyShareUrl = async (): Promise<void> => {
+    if (!shareUrl) return
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+      setShareStatus(t('shareCopied'))
+    } catch {
+      setShareStatus(t('shareCopyManual'))
+    }
+  }
+
   return <>
     <h1>{t('welcome')}</h1>
     {user?.is_anonymous && <section className="card guest-home-notice" aria-labelledby="guest-home-title">
@@ -104,7 +141,9 @@ export default function HomePage() {
         {topics.length === 0 ? <EmptyState>{t('noTopicsDescription')}</EmptyState> :
           <div className="home-topic-grid">{visibleTopics.map(topic => <article className="card row topic-card" key={topic.id}>
             <div className="home-topic-copy"><h3>{topic.name}</h3><small className="muted">{t('sectionCount', { n: topic.chapter_count })} · {t('questionCount', { n: topic.question_count })}</small></div>
-            <Link className="btn primary" to={`/topic/${topic.id}`}>{t('open')}</Link>
+            <div className="home-topic-actions"><button className="btn" type="button" disabled={shareBusy} onClick={() => void shareTopic(topic.id)}>{shareBusy && sharingTopicId === topic.id ? t('loading') : t('shareTopic')}</button><Link className="btn primary" to={`/topic/${encodeURIComponent(topic.id)}`}>{t('open')}</Link></div>
+            {sharingTopicId === topic.id && shareUrl && <div className="home-share-link"><p role="status">{shareStatus}</p><div><input aria-label={t('shareLink')} readOnly value={shareUrl} onFocus={event => event.currentTarget.select()}/><button className="btn" type="button" onClick={() => void copyShareUrl()}>{t('shareCopyButton')}</button></div></div>}
+            {sharingTopicId === topic.id && shareStatus && !shareUrl && <p className="home-share-error" role="alert">{shareStatus}</p>}
           </article>)}</div>}
         {topics.length > 5 && <button className="btn home-expand" aria-expanded={showAll} onClick={() => setShowAll(value => !value)}>{showAll ? 'Свернуть темы' : 'Показать все темы'}<span className={showAll ? 'rotated' : ''} aria-hidden="true">⌄</span></button>}
       </section>

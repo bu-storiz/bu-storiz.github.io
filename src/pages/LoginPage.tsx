@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { friendly } from '../lib/dbErrors'
-import { currentLanguage } from '../lib/settings'
+import { currentLanguage, writeSetting } from '../lib/settings'
 import { useI18n } from '../lib/useI18n'
 
 type AuthMode = 'login' | 'register' | 'recover' | 'update-password'
@@ -21,6 +21,8 @@ export default function LoginPage({ recoveryMode = false }: { recoveryMode?: boo
   const [message, setMessage] = useState('')
   const [confirmation, setConfirmation] = useState<'register' | 'recovery' | null>(null)
   const [busy, setBusy] = useState(false)
+  const requestedNext = searchParams.get('next') ?? ''
+  const nextPath = /^\/share\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedNext) ? requestedNext : ''
 
   const submit = async () => {
     setMessage('')
@@ -48,13 +50,15 @@ export default function LoginPage({ recoveryMode = false }: { recoveryMode?: boo
       if (mode === 'login') {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
         if (error) throw error
-        navigate('/', { replace: true })
+        if (nextPath) writeSetting('pending-share-token', nextPath.slice('/share/'.length))
+        navigate(nextPath || '/', { replace: true })
       } else if (mode === 'register') {
-        const redirectTo = window.location.origin + window.location.pathname
+        if (nextPath) writeSetting('pending-share-token', nextPath.slice('/share/'.length))
+        const callback = window.location.origin + window.location.pathname
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { nickname: username.trim() }, emailRedirectTo: redirectTo }
+          options: { data: { nickname: username.trim() }, emailRedirectTo: callback }
         })
         if (error) throw error
         if (data.session) {
@@ -74,7 +78,7 @@ export default function LoginPage({ recoveryMode = false }: { recoveryMode?: boo
         const { error } = await supabase.auth.updateUser({ password })
         if (error) throw error
         clearPasswordRecovery()
-        navigate('/', { replace: true })
+        navigate(nextPath || '/', { replace: true })
       }
     } catch (cause) {
       setMessage(friendly(cause, currentLanguage()))

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
-import { Link, Navigate, Route, Routes } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
 import Layout from './components/Layout'
 import AccessGate from './components/AccessGate'
@@ -8,6 +8,7 @@ import { useProfile } from './lib/cloud'
 import { useAppConfig } from './lib/appConfig'
 import { supabase } from './lib/supabase'
 import { safeName } from './lib/safe'
+import { readSetting, writeSetting } from './lib/settings'
 
 window.addEventListener('vite:preloadError', (event: Event) => {
   event.preventDefault()
@@ -27,6 +28,7 @@ const SettingsPage=lazy(()=>import('./pages/SettingsPage'))
 const AdminPage=lazy(()=>import('./pages/AdminPage'))
 const ChapterEditPage=lazy(()=>import('./pages/ChapterEditPage'))
 const StudyPage=lazy(()=>import('./pages/StudyPage'))
+const SharedTopicPage=lazy(()=>import('./pages/SharedTopicPage'))
 
 function RequireAdmin({children}:{children:ReactNode}) {
   const {user}=useAuth()
@@ -56,8 +58,21 @@ function GuestApp() {
 export default function App() {
   const {user,loading,signOut,passwordRecovery}=useAuth()
   const {t}=useI18n()
+  const location=useLocation()
+  const navigate=useNavigate()
   const profile=useProfile()
   useAppConfig()
+  useEffect(()=>{
+    if(!user||loading)return
+    const savedToken=readSetting<string>('pending-share-token','')
+    const next=new URLSearchParams(window.location.search).get('next')??''
+    const nextToken=next.match(/^\/share\/([0-9a-f-]{36})$/i)?.[1]??''
+    const token=savedToken||nextToken
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(token))return
+    writeSetting('pending-share-token','')
+    if(location.pathname!==`/share/${token}`)navigate(`/share/${token}`,{replace:true})
+    if(nextToken){const url=new URL(window.location.href);url.searchParams.delete('next');window.history.replaceState(null,'',url)}
+  },[user?.id,loading,location.pathname,navigate])
   if(loading)return <div className="app-shell">{t('loadingAccount')}</div>
   if(passwordRecovery && user)return <Suspense fallback={<div className="card">{t('loadingPage')}</div>}><LoginPage recoveryMode/></Suspense>
   if(user && profile?.banned)return <div className="app-shell"><div className="card"><h1>{t('accountBlocked')}</h1><p>{safeName(profile.ban_reason,t('noBanReason'))}</p><button className="btn" onClick={()=>void signOut()}>{t('signOut')}</button></div></div>
@@ -67,6 +82,7 @@ export default function App() {
     <Route path="/import" element={<ImportPage/>}/>
     <Route path="/login" element={<Navigate to="/" replace/>}/>
     <Route path="/topic/:id" element={<TopicPage/>}/>
+    <Route path="/share/:token" element={<SharedTopicPage/>}/>
     <Route path="/study/:topicId" element={<StudyPage/>}/>
     <Route path="/topic/:topicId/chapter/:chapterId/edit" element={<ChapterEditPage/>}/>
     <Route path="/quiz/:topicId/:chapterId/:mode" element={<QuizPage/>}/>
