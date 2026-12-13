@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import { useI18n } from '../lib/useI18n'
 import QuickSettings from './QuickSettings'
@@ -18,6 +19,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(getCollapsed)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [focusMode, setFocusMode] = useState(false)
+  const [focusHost, setFocusHost] = useState<HTMLElement | null>(null)
   const focusAvailable = loc.pathname.startsWith('/quiz/') || loc.pathname.startsWith('/study/') || loc.pathname.startsWith('/resume/')
   const toggleFocusMode = async (): Promise<void> => {
     if (focusMode) {
@@ -27,7 +29,10 @@ export default function Layout({ children }: { children: ReactNode }) {
     }
     setFocusMode(true)
     const target = document.querySelector<HTMLElement>('.site-layout')
-    if (target?.requestFullscreen) await target.requestFullscreen().catch(() => undefined)
+    if (target?.requestFullscreen) {
+      try { await target.requestFullscreen() }
+      catch { setFocusMode(false) }
+    }
   }
   const toggleSidebar = () => setCollapsed(value => {
     const next = !value
@@ -54,8 +59,19 @@ export default function Layout({ children }: { children: ReactNode }) {
   useEffect(() => { closeMobileMenu() }, [loc.pathname])
   useEffect(() => {
     setFocusMode(false)
+    setFocusHost(null)
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
   }, [loc.pathname])
+  useEffect(() => {
+    if (!focusAvailable) { setFocusHost(null); return }
+    const content = document.querySelector<HTMLElement>('.page-content')
+    if (!content) return
+    const updateHost = () => setFocusHost(content.querySelector<HTMLElement>('.question-card, .study-card'))
+    updateHost()
+    const observer = new MutationObserver(updateHost)
+    observer.observe(content, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [focusAvailable, loc.pathname])
   useEffect(() => {
     const syncFullscreen = (): void => { if (!document.fullscreenElement) setFocusMode(false) }
     document.addEventListener('fullscreenchange', syncFullscreen)
@@ -108,7 +124,9 @@ export default function Layout({ children }: { children: ReactNode }) {
         </nav></div>
       </div>
       <section className="page-content" key={loc.pathname}>{children}</section>
-      {focusAvailable && <button type="button" className="btn focus-mode-toggle" onClick={() => void toggleFocusMode()} aria-pressed={focusMode}>{focusMode ? 'Выйти из фокуса' : '⛶ Фокус'}</button>}
+      {focusAvailable && focusHost && createPortal(<button type="button" className={`focus-mode-toggle ${focusMode ? 'is-active' : ''}`} onClick={() => void toggleFocusMode()} aria-label={focusMode ? t('focusExit') : t('focusEnter')} title={focusMode ? t('focusExit') : t('focusEnter')} aria-pressed={focusMode}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></svg>
+      </button>, focusHost)}
       <MonetagAds/><AdSlot position="bottom"/><footer className="footer"/>
     </main>
     <TransitionAd/>
