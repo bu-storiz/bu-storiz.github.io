@@ -1,15 +1,80 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Question } from '../types/quiz'
+import { useI18n } from '../lib/useI18n'
 
-function ImageViewer({src,onClose}:{src:string;onClose:()=>void}) {
-  const [zoom,setZoom]=useState(1)
-  const [closing,setClosing]=useState(false)
-  const close=useCallback(()=>{if(closing)return;setClosing(true);const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;window.setTimeout(onClose,reduced?0:260)},[closing,onClose])
-  useEffect(()=>{const onKey=(event:KeyboardEvent)=>{if(event.key==='Escape')close();if(event.key==='+'||event.key==='=')setZoom(v=>Math.min(4,v+.25));if(event.key==='-')setZoom(v=>Math.max(.5,v-.25))};document.addEventListener('keydown',onKey);const old=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.removeEventListener('keydown',onKey);document.body.style.overflow=old}},[close])
-  return createPortal(<div className={`image-viewer-overlay ${closing?'is-closing':''}`} role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)close()}}><section className="image-viewer" role="dialog" aria-modal="true" aria-label="Просмотр изображения"><header><span>Просмотр изображения</span><div><button type="button" aria-label="Уменьшить" onClick={()=>setZoom(v=>Math.max(.5,v-.25))}>−</button><output>{Math.round(zoom*100)}%</output><button type="button" aria-label="Увеличить" onClick={()=>setZoom(v=>Math.min(4,v+.25))}>＋</button><button type="button" className="image-viewer-close" aria-label="Закрыть" onClick={close}>×</button></div></header><div className="image-viewer-canvas" onWheel={event=>{if(event.deltaY) setZoom(v=>Math.min(4,Math.max(.5,v+(event.deltaY<0?.1:-.1))))}}><img src={src} alt="Увеличенное изображение вопроса" style={{transform:`scale(${zoom})`}}/></div></section></div>,document.body)
+function ImageViewer({ src, onClose }: { src: string; onClose: () => void }) {
+  const [zoom, setZoom] = useState(1)
+  const [closing, setClosing] = useState(false)
+  const close = useCallback(() => {
+    if (closing) return
+    setClosing(true)
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    window.setTimeout(onClose, reduced ? 0 : 260)
+  }, [closing, onClose])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close()
+      if (event.key === '+' || event.key === '=') setZoom(value => Math.min(4, value + .25))
+      if (event.key === '-') setZoom(value => Math.max(.5, value - .25))
+    }
+    document.addEventListener('keydown', onKey)
+    const oldOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = oldOverflow
+    }
+  }, [close])
+
+  return createPortal(<div className={`image-viewer-overlay ${closing ? 'is-closing' : ''}`} role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
+    <section className="image-viewer" role="dialog" aria-modal="true" aria-label="Просмотр изображения">
+      <header><span>Просмотр изображения</span><div>
+        <button type="button" aria-label="Уменьшить" onClick={() => setZoom(value => Math.max(.5, value - .25))}>−</button>
+        <output>{Math.round(zoom * 100)}%</output>
+        <button type="button" aria-label="Увеличить" onClick={() => setZoom(value => Math.min(4, value + .25))}>＋</button>
+        <button type="button" className="image-viewer-close" aria-label="Закрыть" onClick={close}>×</button>
+      </div></header>
+      <div className="image-viewer-canvas" onWheel={event => { if (event.deltaY) setZoom(value => Math.min(4, Math.max(.5, value + (event.deltaY < 0 ? .1 : -.1)))) }}>
+        <img src={src} alt="Увеличенное изображение вопроса" style={{ transform: `scale(${zoom})` }}/>
+      </div>
+    </section>
+  </div>, document.body)
 }
-export default function QuestionCard({question,selected,onToggle,onDifficulty,onCheck=()=>undefined,checked=false,busy=false}:{question:Question;selected:number[];onToggle:(i:number)=>void;onDifficulty:()=>void;onCheck?:()=>void;checked?:boolean;busy?:boolean}) {
-  const [viewer,setViewer]=useState(false)
-  return <article className={`card question-card ${question.isDifficult?'is-difficult':''}`}><header className="question-card-header"><span className="question-number">ID {question.sourceId??question.order??'—'}</span><button type="button" className={`difficulty-toggle ${question.isDifficult?'active':''}`} onClick={onDifficulty}>{question.isDifficult?'🔥 Сложный вопрос':'Отметить как сложное'}</button></header><h2>{question.text}</h2>{question.image&&<button className="question-image-trigger" type="button" onClick={()=>setViewer(true)} aria-label="Открыть изображение"><img src={question.image} alt="Иллюстрация к вопросу" className="question-image"/><span>Нажмите, чтобы увеличить</span></button>}<span className={`question-type ${question.isMultiple?'multiple':'single'}`}>{question.isMultiple?'МНОЖЕСТВЕННЫЙ ВЫБОР':'ОДИНОЧНЫЙ ВЫБОР'}</span><div className="question-options">{question.options.map((option,index)=>{const state=checked?(option.isCorrect?(selected.includes(index)?'answer-correct':'answer-missed'):(selected.includes(index)?'answer-wrong':'')):'';return <button type="button" className={`question-option ${selected.includes(index)?'selected':''} ${state}`} key={`${question.id}-${index}`} onClick={()=>onToggle(index)}>{option.text}</button>})}</div>{!checked&&<button className="btn primary question-check" disabled={busy||!selected.length} onClick={onCheck}>Проверить ответ</button>}{viewer&&question.image&&<ImageViewer src={question.image} onClose={()=>setViewer(false)}/>}</article>
+
+interface QuestionCardProps {
+  question: Question
+  selected: number[]
+  onToggle: (index: number) => void
+  onDifficulty: () => void
+  onCheck?: () => void
+  checked?: boolean
+  busy?: boolean
+  showCheckButton?: boolean
+  headerRight?: ReactNode
+}
+
+export default function QuestionCard({ question, selected, onToggle, onDifficulty, onCheck = () => undefined, checked = false, busy = false, showCheckButton = true, headerRight }: QuestionCardProps) {
+  const [viewer, setViewer] = useState(false)
+  const { t } = useI18n()
+  return <article className={`card question-card ${question.isDifficult ? 'is-difficult' : ''}`}>
+    <header className="question-card-header">
+      <span className="question-number">ID {question.sourceId ?? question.order ?? '—'}</span>
+      {headerRight ?? <button type="button" className={`difficulty-toggle ${question.isDifficult ? 'active' : ''}`} onClick={onDifficulty}>{question.isDifficult ? t('unmarkDifficult') : t('markDifficult')}</button>}
+    </header>
+    <h2>{question.text}</h2>
+    {question.image && <button className="question-image-trigger" type="button" onClick={() => setViewer(true)} aria-label="Открыть изображение">
+      <img src={question.image} alt="Иллюстрация к вопросу" className="question-image"/><span>Нажмите, чтобы увеличить</span>
+    </button>}
+    <span className={`question-type ${question.isMultiple ? 'multiple' : 'single'}`}>{question.isMultiple ? t('studyMultipleChoice') : t('studySingleChoice')}</span>
+    <div className="question-options">
+      {question.options.map((option, index) => {
+        const state = checked ? option.isCorrect ? selected.includes(index) ? 'answer-correct' : 'answer-missed' : selected.includes(index) ? 'answer-wrong' : '' : ''
+        return <button type="button" className={`question-option ${selected.includes(index) ? 'selected' : ''} ${state}`} key={`${question.id}-${index}`} onClick={() => onToggle(index)}>{option.text}</button>
+      })}
+    </div>
+    {!checked && showCheckButton && <button className="btn primary question-check" disabled={busy || !selected.length} onClick={onCheck}>{t('checkAnswer')}</button>}
+    {viewer && question.image && <ImageViewer src={question.image} onClose={() => setViewer(false)}/>}
+  </article>
 }

@@ -1,153 +1,296 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import EmptyState from '../components/EmptyState'
-import ProgressBar from '../components/ProgressBar'
 import QuestionCard from '../components/QuestionCard'
 import { getAttempt, pickQuestionIds, saveAnswer, startAttempt } from '../db/progress'
 import { getTopicQuestions, setQuestionDifficult } from '../db/topics'
 import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/useI18n'
-import { currentLanguage, readSetting, writeSetting } from '../lib/settings'
+import { currentLanguage } from '../lib/settings'
 import { friendly } from '../lib/dbErrors'
+import { decodeQuizSettings, readAttemptQuizSettings, writeAttemptQuizSettings, type QuizSettings, type QuizSettingsKind } from '../lib/quizSettings'
+import { evaluateAnswer, formatElapsed, type AnswerOutcome } from '../lib/quizResults'
 import { mapOriginalSelectionToDisplay, shuffleQuestionOptions } from '../lib/shuffle'
+import { isRecord, sameIndexSet } from '../lib/safe'
 import type { Attempt, Question, QuizMode } from '../types/quiz'
+import type { ru } from '../lib/locales/ru'
 
-const modeTranslation = { learning: 'modeLearning', exam: 'modeExam', difficult: 'modeDifficult', mistakes: 'modeMistakes' } as const
+type TranslationKey = keyof typeof ru
+
+const modeKeys: Record<QuizMode, TranslationKey> = {
+  learning: 'modeLearning',
+  exam: 'modeExam',
+  difficult: 'markedQuestions',
+  mistakes: 'modeMistakes'
+}
+
+function isQuizMode(value: string | undefined): value is QuizMode {
+  return value === 'learning' || value === 'exam' || value === 'difficult' || value === 'mistakes'
+}
+
+function toOriginalSelection(displaySelection: number[], displayToOriginal: number[]): number[] {
+  return displaySelection.flatMap(index => {
+    const original = displayToOriginal[index]
+    return original === undefined ? [] : [original]
+  })
+}
 
 export default function QuizPage() {
-  const { topicId, chapterId, mode, attemptId } = useParams()
-  const { t } = useI18n()
+  const { topicId, chapterId, mode: routeMode, attemptId } = useParams()
+  const { search } = useLocation()
   const navigate = useNavigate()
-  const quizMode = (mode ?? 'learning') as QuizMode
+  const { t } = useI18n()
+  const modeFromRoute: QuizMode = isQuizMode(routeMode) ? routeMode : 'learning'
   const [questions, setQuestions] = useState<Question[]>([])
   const [attempt, setAttempt] = useState<Attempt | null>(null)
+  const [settings, setSettings] = useState<QuizSettings | null>(null)
   const [selected, setSelected] = useState<number[]>([])
-  const [feedback, setFeedback] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<AnswerOutcome | null>(null)
   const [loadError, setLoadError] = useState('')
+  const [loadErrorKey, setLoadErrorKey] = useState<TranslationKey | null>(null)
+  const [saveError, setSaveError] = useState('')
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [shuffleAnswers, setShuffleAnswers] = useState(true)
+  const [now, setNow] = useState(Date.now())
+  const finishedRef = useRef(false)
+  const activeKey = `${topicId ?? ''}:${chapterId ?? ''}:${routeMode ?? ''}:${search}:${attemptId ?? ''}`
 
   useEffect(() => {
     let active = true
     setReady(false)
     setLoadError('')
+    setLoadErrorKey(null)
+    setSaveError('')
+    setSelected([])
+    setFeedback(null)
+    finishedRef.current = false
+
     const prepare = async () => {
       try {
         if (attemptId) {
           const saved = await getAttempt(attemptId)
-          if (!saved) { if (active) setReady(true); return }
+          if (!saved) throw new Error('attempt_not_found')
+          if (saved.status === 'finished') {
+            navigate(`/result/${saved.id}`, { replace: true })
+            return
+          }
           const all = await getTopicQuestions(saved.topic_id)
           const byId = new Map(all.map(question => [question.id, question]))
           const ordered = saved.question_ids.flatMap(id => {
             const question = byId.get(id)
             return question ? [question] : []
           })
-          const storedShuffle = readSetting<boolean | null>(`shuffle-attempt:${saved.id}`, null)
-          const useShuffle = storedShuffle ?? readSetting<boolean>('shuffle-quizzes', true)
-          if (storedShuffle === null) writeSetting(`shuffle-attempt:${saved.id}`, useShuffle)
+          const kind: QuizSettingsKind = saved.mode === 'exam' ? 'exam' : 'practice'
+          const savedSettings = readAttemptQuizSettings(saved.id, kind)
           if (active) {
             setQuestions(ordered)
             setAttempt(saved)
-            setShuffleAnswers(useShuffle)
-            const savedQuestionId = saved.question_ids[saved.current_index]
-            const originalSelection = savedQuestionId ? saved.answers[savedQuestionId]?.selected ?? [] : []
+            setSettings(savedSettings)
+            const currentId = saved.question_ids[saved.current_index]
             const currentQuestion = ordered[saved.current_index]
-            const shuffled = currentQuestion ? shuffleQuestionOptions(currentQuestion, saved.id, useShuffle) : null
-            setSelected(shuffled ? mapOriginalSelectionToDisplay(originalSelection, shuffled.displayToOriginal) : [])
+            const optionOrder = currentQuestion ? shuffleQuestionOptions(currentQuestion, saved.id, savedSettings.shuffle) : null
+            setSelected(currentId && optionOrder ? mapOriginalSelectionToDisplay(saved.answers[currentId]?.selected ?? [], optionOrder.displayToOriginal) : [])
             setReady(true)
           }
           return
         }
-        if (!topicId) { if (active) setReady(true); return }
+
+        if (!topicId || !isQuizMode(routeMode)) throw new Error('question_missing')
+        const kind: QuizSettingsKind = routeMode === 'exam' ? 'exam' : 'practice'
+        const launchSettings = decodeQuizSettings(search, kind)
         const all = await getTopicQuestions(topicId)
-        let candidates = chapterId && chapterId !== 'all' ? all.filter(question => question.chapterId === chapterId) : all
-        if (quizMode === 'mistakes') {
-          const { data } = await supabase?.from('answer_log').select('question_id').eq('is_correct', false) ?? { data: [] }
-          const ids = new Set((data ?? []).map(row => String(row.question_id)))
-          candidates = candidates.filter(question => ids.has(question.id))
+        let candidates = chapterId && chapterId !== 'all'
+          ? all.filter(question => question.chapterId === chapterId)
+          : all
+
+        if (routeMode === 'difficult') {
+          candidates = candidates.filter(question => question.isDifficult)
+        } else if (routeMode === 'mistakes') {
+          const { data, error } = await supabase!.rpc('my_mistake_ids')
+          if (error) throw error
+          const rows: unknown = data
+          const mistakeIds = new Set<string>()
+          if (Array.isArray(rows)) {
+            for (const row of rows as unknown[]) {
+              if (isRecord(row) && typeof row.question_id === 'string') mistakeIds.add(row.question_id)
+            }
+          }
+          candidates = candidates.filter(question => mistakeIds.has(question.id))
         }
-        const useShuffle = readSetting<boolean>('shuffle-quizzes', true)
-        const picked = pickQuestionIds(candidates, quizMode, 50, useShuffle)
+
+        const picked = pickQuestionIds(candidates, 'learning', launchSettings.questionCount, launchSettings.shuffle)
+        if (picked.length === 0) {
+          if (active) {
+            setQuestions([])
+            setSettings(launchSettings)
+            setReady(true)
+          }
+          return
+        }
+        const created = await startAttempt(topicId, picked, routeMode, chapterId && chapterId !== 'all' ? chapterId : null)
+        writeAttemptQuizSettings(created.id, launchSettings)
         if (active) {
           setQuestions(picked)
-          setShuffleAnswers(useShuffle)
-          if (picked.length > 0) {
-            const created = await startAttempt(topicId, picked, quizMode, chapterId && chapterId !== 'all' ? chapterId : null)
-            writeSetting(`shuffle-attempt:${created.id}`, useShuffle)
-            setAttempt(created)
-          }
+          setAttempt(created)
+          setSettings(launchSettings)
           setReady(true)
         }
-      } catch (error) {
-        if (active) { setQuestions([]); setLoadError(friendly(error, currentLanguage())); setReady(true) }
+      } catch (cause) {
+        if (active) {
+          const code = cause instanceof Error ? cause.message : ''
+          if (code === 'attempt_not_found') setLoadErrorKey('attemptNotFound')
+          else if (code === 'question_missing') setLoadErrorKey('questionMissing')
+          else setLoadError(friendly(cause, currentLanguage()))
+          setReady(true)
+        }
       }
     }
+
     void prepare()
     return () => { active = false }
-  }, [topicId, chapterId, quizMode, attemptId])
+  }, [activeKey, attemptId, chapterId, navigate, routeMode, search, topicId])
 
-  const question = questions[attempt?.current_index ?? 0]
-  const shuffled = question && attempt ? shuffleQuestionOptions(question, attempt.id, shuffleAnswers) : null
-  const displayQuestion = shuffled?.question
-  const currentTopicId = attempt?.topic_id ?? topicId
+  useEffect(() => {
+    if (!attempt || attempt.mode !== 'exam') return
+    const interval = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(interval)
+  }, [attempt?.mode])
 
-  if (loadError) return <EmptyState>{loadError}</EmptyState>
-  if (!ready) return <EmptyState>{t('loadingQuestions')}</EmptyState>
-  if (!attempt || questions.length === 0) return <EmptyState>{t('noModeQuestions')}</EmptyState>
-  if (!question || !displayQuestion || !shuffled) return <EmptyState>{t('questionMissing')}</EmptyState>
+  const currentIndex = attempt?.current_index ?? 0
+  const question = questions[currentIndex]
+  const attemptMode = attempt?.mode ?? modeFromRoute
+  const isExam = attemptMode === 'exam'
+  const shuffled = useMemo(() => question && attempt && settings
+    ? shuffleQuestionOptions(question, attempt.id, settings.shuffle)
+    : null, [attempt?.id, question, settings?.shuffle])
+  const displayedSelection = selected
 
-  const selectQuestion = (target: number) => {
-    const bounded = Math.max(0, Math.min(questions.length - 1, target))
-    const targetQuestion = questions[bounded]
-    if (!targetQuestion) return
-    const targetOrder = shuffleQuestionOptions(targetQuestion, attempt.id, shuffleAnswers)
-    const savedSelection = attempt.answers[targetQuestion.id]?.selected ?? []
-    setSelected(mapOriginalSelectionToDisplay(savedSelection, targetOrder.displayToOriginal))
-    setFeedback(null)
-    setAttempt(previous => previous ? { ...previous, current_index: bounded } : previous)
-    void supabase?.from('attempts').update({ current_index: bounded }).eq('id', attempt.id)
-  }
+  const saveSelection = useCallback(async (currentAttempt: Attempt, currentQuestion: Question, originalSelection: number[]) => {
+    const prior = currentAttempt.answers[currentQuestion.id]?.selected
+    if ((!prior && originalSelection.length === 0) || (prior && sameIndexSet(prior, originalSelection))) return currentAttempt
+    return saveAnswer(currentAttempt, currentQuestion, originalSelection)
+  }, [])
 
-  const checkAnswer = async () => {
-    if (!selected.length || !shuffled) return
+  const finishAttempt = useCallback(async (sourceAttempt: Attempt | null = attempt, sourceQuestion: Question | undefined = question, sourceSelection?: number[]) => {
+    if (!sourceAttempt || !sourceQuestion || finishedRef.current || !settings) return
+    finishedRef.current = true
     setBusy(true)
+    setSaveError('')
     try {
-      const originalSelection = selected.flatMap(displayIndex => {
-        const originalIndex = shuffled.displayToOriginal[displayIndex]
-        return originalIndex === undefined ? [] : [originalIndex]
-      })
-      const updated = await saveAnswer(attempt, question, originalSelection)
-      setAttempt(updated)
-      const correct = question.options.flatMap((option, index) => option.isCorrect ? [index] : [])
-      setFeedback(attempt.mode === 'exam' ? t('answerSaved') : originalSelection.length === correct.length && originalSelection.every(index => correct.includes(index)) ? t('correctFeedback') : originalSelection.some(index => correct.includes(index)) ? 'Частично верно' : t('wrongFeedback'))
-    } catch (error) { setFeedback(friendly(error, currentLanguage())) }
-    finally { setBusy(false) }
-  }
-
-  const nextQuestion = () => {
-    if (attempt.current_index + 1 >= questions.length) {
-      const finished = { ...attempt, status: 'finished' as const, finished_at: Date.now() }
-      setAttempt(finished)
-      void supabase?.from('attempts').update({ status: 'finished', finished_at: finished.finished_at }).eq('id', attempt.id)
-      navigate(`/result/${attempt.id}`, { state: { attempt: finished } })
-      return
+      const originalSelection = sourceSelection ?? (shuffled ? toOriginalSelection(selected, shuffled.displayToOriginal) : selected)
+      const latest = await saveSelection(sourceAttempt, sourceQuestion, originalSelection)
+      const finishedAt = Date.now()
+      const completed: Attempt = { ...latest, status: 'finished', finished_at: finishedAt }
+      const { error } = await supabase!.from('attempts').update({ status: 'finished', finished_at: finishedAt }).eq('id', sourceAttempt.id)
+      if (error) throw error
+      setAttempt(completed)
+      navigate(`/result/${sourceAttempt.id}`, { state: { attempt: completed } })
+    } catch (cause) {
+      finishedRef.current = false
+      setSaveError(friendly(cause, currentLanguage()))
+    } finally {
+      setBusy(false)
     }
-    selectQuestion(attempt.current_index + 1)
+  }, [attempt, navigate, question, saveSelection, selected, settings, shuffled])
+
+  useEffect(() => {
+    if (!attempt || !settings || attempt.mode !== 'exam' || attempt.status !== 'in_progress') return
+    const deadline = attempt.started_at + settings.timeLimitMinutes * 60_000
+    if (deadline <= now) void finishAttempt()
+  }, [attempt, finishAttempt, now, settings])
+
+  if (loadErrorKey) return <EmptyState>{t(loadErrorKey)}</EmptyState>
+  if (loadError) return <EmptyState>{loadError}</EmptyState>
+  if (!ready || !settings) return <EmptyState>{t('loadingQuestions')}</EmptyState>
+  if (!attempt || questions.length === 0) return <EmptyState>{t('noModeQuestions')}</EmptyState>
+  if (!question || !shuffled) return <EmptyState>{t('questionMissing')}</EmptyState>
+
+  const remainingMs = isExam ? Math.max(0, attempt.started_at + settings.timeLimitMinutes * 60_000 - now) : 0
+  const checkAnswer = async () => {
+    if (!settings.instantCheck || !selected.length || busy) return
+    setBusy(true)
+    setSaveError('')
+    try {
+      const originalSelection = toOriginalSelection(selected, shuffled.displayToOriginal)
+      const updated = await saveSelection(attempt, question, originalSelection)
+      setAttempt(updated)
+      setFeedback(evaluateAnswer(question, originalSelection))
+    } catch (cause) {
+      setSaveError(friendly(cause, currentLanguage()))
+    } finally {
+      setBusy(false)
+    }
   }
 
-  return <>
-    <div className="row"><Link to={`/topic/${currentTopicId ?? ''}`}>← {t('back')}</Link><span className="pill">{t(modeTranslation[attempt.mode])}</span></div>
-    <h1>{t('questionOf', { current: attempt.current_index + 1, total: questions.length })}</h1>
-    <ProgressBar value={(attempt.current_index + 1) / questions.length * 100} current={attempt.current_index} total={questions.length} label={t('quizProgress')} onSeek={selectQuestion} />
-    <QuestionCard question={displayQuestion} selected={selected} onDifficulty={() => void setQuestionDifficult(question.id, !question.isDifficult).then(() => setQuestions(items => items.map(item => item.id === question.id ? { ...item, isDifficult: !item.isDifficult } : item)))} checked={Boolean(feedback)} busy={busy} onCheck={() => void checkAnswer()} onToggle={index => {
-      if (feedback) return
-      setSelected(displayQuestion.isMultiple ? selected.includes(index) ? selected.filter(value => value !== index) : [...selected, index] : [index])
-    }} />
-    <nav className="quiz-navigation" aria-label={t('quizProgress')}>
-      <button className="btn" disabled={attempt.current_index === 0} onClick={() => selectQuestion(attempt.current_index - 1)}>← {t('back')}</button>
-      <button className="btn" onClick={nextQuestion}>{attempt.current_index + 1 >= questions.length ? t('finish') : `${t('next')} →`}</button>
+  const moveTo = async (targetIndex: number) => {
+    if (targetIndex < 0 || targetIndex > questions.length || busy) return
+    setBusy(true)
+    setSaveError('')
+    try {
+      const originalSelection = toOriginalSelection(selected, shuffled.displayToOriginal)
+      const latest = await saveSelection(attempt, question, originalSelection)
+      if (targetIndex >= questions.length) {
+        setAttempt(latest)
+        setBusy(false)
+        await finishAttempt(latest, question, originalSelection)
+        return
+      }
+      const target = questions[targetIndex]
+      if (!target) return
+      const targetSelected = latest.answers[target.id]?.selected ?? []
+      const targetDisplay = shuffleQuestionOptions(target, attempt.id, settings.shuffle)
+      const { error } = await supabase!.from('attempts').update({ current_index: targetIndex }).eq('id', attempt.id)
+      if (error) throw error
+      setAttempt({ ...latest, current_index: targetIndex })
+      setSelected(mapOriginalSelectionToDisplay(targetSelected, targetDisplay.displayToOriginal))
+      setFeedback(null)
+    } catch (cause) {
+      setSaveError(friendly(cause, currentLanguage()))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const toggleMarked = () => {
+    void setQuestionDifficult(question.id, !question.isDifficult)
+      .then(() => setQuestions(current => current.map(item => item.id === question.id ? { ...item, isDifficult: !item.isDifficult } : item)))
+      .catch(cause => setSaveError(friendly(cause, currentLanguage())))
+  }
+
+  const checkOutcomeTitle: Record<AnswerOutcome, TranslationKey> = {
+    correct: 'quizResultCorrect',
+    partial: 'quizResultPartial',
+    wrong: 'quizResultWrong'
+  }
+
+  return <main className="quiz-session">
+    <div className="quiz-session-topline"><Link to={`/topic/${encodeURIComponent(attempt.topic_id)}`}>← {t('back')}</Link><span className="pill">{t(modeKeys[attemptMode])}</span></div>
+    <h1>{t('questionOf', { current: currentIndex + 1, total: questions.length })}</h1>
+    <div className="bar quiz-progress" role="progressbar" aria-valuenow={currentIndex + 1} aria-valuemin={1} aria-valuemax={questions.length}><i style={{ width: `${(currentIndex + 1) / questions.length * 100}%` }}/></div>
+    <QuestionCard
+      question={shuffled.question}
+      selected={displayedSelection}
+      onDifficulty={toggleMarked}
+      checked={feedback !== null}
+      busy={busy}
+      showCheckButton={settings.instantCheck}
+      onCheck={() => void checkAnswer()}
+      onToggle={index => {
+        const nextSelection = shuffled.question.isMultiple
+          ? selected.includes(index) ? selected.filter(item => item !== index) : [...selected, index]
+          : selected.includes(index) ? [] : [index]
+        setSelected(nextSelection)
+        setFeedback(null)
+      }}
+      headerRight={isExam
+        ? <output className="quiz-exam-timer" aria-label={t('timeLimit')}>{formatElapsed(remainingMs)}</output>
+        : undefined}
+    />
+    {feedback && <div className={`quiz-feedback ${feedback === 'wrong' ? 'incorrect' : feedback}`} role="status">{t(checkOutcomeTitle[feedback])}</div>}
+    {saveError && <p className="alert error" role="alert">{saveError}</p>}
+    <nav className="quiz-navigation" aria-label={t('quizNavigation')}>
+      <button className="btn" type="button" disabled={currentIndex === 0 || busy} onClick={() => void moveTo(currentIndex - 1)}>← {t('studyPrevious')}</button>
+      <button className="btn primary" type="button" disabled={busy} onClick={() => void moveTo(currentIndex + 1)}>{currentIndex + 1 === questions.length ? t('finish') : t('studyNext')} →</button>
     </nav>
-    {feedback && <div className={`quiz-feedback ${feedback === t('correctFeedback') ? 'correct' : feedback === t('wrongFeedback') ? 'incorrect' : 'partial'}`} role="status">{feedback === t('correctFeedback') ? '✓ Верно' : feedback === t('wrongFeedback') ? '× Неверно' : '◐ Частично верно'}</div>}
-  </>
+  </main>
 }
