@@ -12,7 +12,9 @@ const copy = {
     shareMissing: 'Эта ссылка недействительна или больше не доступна.',
     topicMissing: 'Тема не найдена или недоступна для публикации.',
     shareCreate: 'Не удалось создать ссылку. Попробуйте ещё раз.',
-    shareImport: 'Не удалось добавить тему по ссылке. Попробуйте ещё раз.'
+    shareImport: 'Не удалось добавить тему по ссылке. Попробуйте ещё раз.',
+    guestIpLimit: 'С этой сети уже создан гостевой аккаунт. Войдите в него или создайте обычный аккаунт.',
+    guestIpUnavailable: 'Не удалось проверить сеть. Попробуйте ещё раз или создайте обычный аккаунт.'
   },
   en: {
     limit: 'Topic limit reached. Create an account or adjust your limit.',
@@ -23,7 +25,9 @@ const copy = {
     shareMissing: 'This share link is invalid or no longer available.',
     topicMissing: 'The topic was not found or cannot be shared.',
     shareCreate: 'Could not create the link. Please try again.',
-    shareImport: 'Could not add the shared topic. Please try again.'
+    shareImport: 'Could not add the shared topic. Please try again.',
+    guestIpLimit: 'A guest account has already been created from this network. Sign in or create a regular account.',
+    guestIpUnavailable: 'We could not verify your network. Try again or create a regular account.'
   },
   ro: {
     limit: 'Limita de teme a fost atinsă. Creează un cont sau modifică limita.',
@@ -34,7 +38,9 @@ const copy = {
     shareMissing: 'Linkul de distribuire nu este valid sau nu mai este disponibil.',
     topicMissing: 'Tema nu a fost găsită sau nu poate fi distribuită.',
     shareCreate: 'Linkul nu a putut fi creat. Încearcă din nou.',
-    shareImport: 'Tema distribuită nu a putut fi adăugată. Încearcă din nou.'
+    shareImport: 'Tema distribuită nu a putut fi adăugată. Încearcă din nou.',
+    guestIpLimit: 'Un cont de oaspete a fost deja creat din această rețea. Autentifică-te sau creează un cont obișnuit.',
+    guestIpUnavailable: 'Rețeaua nu a putut fi verificată. Încearcă din nou sau creează un cont obișnuit.'
   }
 } as const
 
@@ -65,6 +71,8 @@ export function friendly(error: unknown, language: Lang = 'ru'): string {
   if (marker.includes('topic_not_found')) return messages.topicMissing
   if (marker.includes('share_create_failed')) return messages.shareCreate
   if (marker.includes('share_import_failed')) return messages.shareImport
+  if (marker.includes('guest_ip_limit')) return messages.guestIpLimit
+  if (marker.includes('guest_ip_unavailable')) return messages.guestIpUnavailable
   if (marker.includes('topic_limit')) return messages.limit
   if (marker.includes('forbidden') || marker.includes('permission denied') || marker.includes('row-level security')) return messages.forbidden
   if (marker.includes('too_large')) return messages.large

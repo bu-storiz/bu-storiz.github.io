@@ -11,12 +11,14 @@ import type { Attempt, QuizMode, Topic } from '../types/quiz'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { createTopicShare } from '../db/topicShares'
+import { useProfile } from '../lib/cloud'
 
 interface ChapterNameRow { id: string; topic_id: string; name: string }
 
 export default function HomePage() {
   const { t, lang } = useI18n()
   const { user } = useAuth()
+  const profile = useProfile()
   const { announcement } = useAppConfig()
   const [topics, setTopics] = useState<Topic[]>([])
   const [attempts, setAttempts] = useState<Attempt[]>([])
@@ -83,6 +85,10 @@ export default function HomePage() {
   } as const)[mode]
   const announcementAge = announcement ? now - Date.parse(announcement.updated_at) : Number.POSITIVE_INFINITY
   const announcementVisible = Boolean(announcement?.active && announcement.body.trim() && announcementAge >= 0 && announcementAge < 10 * 60 * 1000 && !announcementClosed && readSetting<string>('announcement-hidden', '') !== announcement.updated_at)
+  const guestExpiry = profile?.created_at ? Date.parse(profile.created_at) + 7 * 24 * 60 * 60 * 1000 : Number.NaN
+  const guestTimeLeft = Number.isFinite(guestExpiry)
+    ? { days: Math.floor(Math.max(0, guestExpiry - now) / (24 * 60 * 60 * 1000)), hours: Math.floor(Math.max(0, guestExpiry - now) % (24 * 60 * 60 * 1000) / (60 * 60 * 1000)) }
+    : null
 
   const shareTopic = async (topicId: string): Promise<void> => {
     setShareBusy(true)
@@ -123,7 +129,7 @@ export default function HomePage() {
       <ul className="guest-home-points">
         <li><span className="guest-point-icon" aria-hidden="true">◈</span><span>{t('guestHomeLimit')}</span></li>
         <li><span className="guest-point-icon" aria-hidden="true">◉</span><span>{t('guestHomeAds')}</span></li>
-        <li><span className="guest-point-icon" aria-hidden="true">◷</span><span>{t('guestHomeExpiry')}</span></li>
+        <li><span className="guest-point-icon" aria-hidden="true">◷</span><span className={guestTimeLeft ? 'guest-expiry-countdown' : undefined}>{guestTimeLeft ? t('guestExpiryCountdown', guestTimeLeft) : t('guestHomeExpiry')}</span></li>
       </ul>
       <p className="guest-home-footnote">{t('guestHomeUpgrade')}</p>
     </section>}

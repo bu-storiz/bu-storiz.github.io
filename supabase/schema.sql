@@ -16,13 +16,14 @@ create index answer_log_owner_topic on public.answer_log(owner_id,topic_id); cre
 create or replace function public.admin_email() returns text language sql immutable as $$ select lower('djsanchess2005@gmail.com') $$;
 create or replace function public.is_admin() returns boolean language sql security definer stable set search_path=public as $$ select exists(select 1 from public.profiles p where p.id=auth.uid() and p.role='admin') and lower(coalesce(auth.jwt()->>'email',''))=public.admin_email() $$;
 create or replace function public.is_banned() returns boolean language sql security definer stable set search_path=public as $$ select coalesce((select banned from public.profiles where id=auth.uid()),false) $$;
+create or replace function public.is_guest_account() returns boolean language sql security definer stable set search_path=public as $$ select coalesce((select is_guest from public.profiles where id=auth.uid()),false) $$;
 create or replace function public.topic_limit(uid uuid) returns int language plpgsql security definer stable set search_path=public as $$ declare p public.profiles; begin select * into p from public.profiles where id=uid; if not found then return 0; end if; if p.role='admin' then return null; end if; if p.is_guest then return 1; end if; if p.role='vip' then return p.max_topics; end if; return coalesce(p.max_topics,10); end $$;
 create or replace function public.handle_new_user() returns trigger language plpgsql security definer set search_path=public as $$ declare is_adm boolean:=lower(coalesce(new.email,''))=public.admin_email(); begin insert into public.profiles(id,email,nickname,role,is_guest,max_topics) values(new.id,new.email,left(coalesce(nullif(trim(new.raw_user_meta_data->>'nickname'),''),split_part(coalesce(new.email,''),'@',1)),40),case when is_adm then 'admin' else 'user' end,coalesce(new.is_anonymous,false),case when is_adm then null else 10 end); return new; end $$;
 create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
 alter table public.profiles enable row level security; alter table public.announcements enable row level security; alter table public.app_config enable row level security; alter table public.reports enable row level security; alter table public.topics enable row level security; alter table public.chapters enable row level security; alter table public.questions enable row level security; alter table public.attempts enable row level security; alter table public.answer_log enable row level security;
 create policy profiles_select on public.profiles for select to authenticated using(id=auth.uid() or public.is_admin()); create policy ann_select on public.announcements for select to anon,authenticated using(true); create policy cfg_select on public.app_config for select to anon,authenticated using(true);
 create policy reports_insert on public.reports for insert to authenticated with check(resolved=false and user_id=auth.uid() and not public.is_banned()); create policy reports_admin_select on public.reports for select to authenticated using(public.is_admin()); create policy reports_admin_update on public.reports for update to authenticated using(public.is_admin()) with check(public.is_admin()); create policy reports_admin_delete on public.reports for delete to authenticated using(public.is_admin());
-do $$ declare t text; begin foreach t in array array['topics','chapters','questions'] loop execute format('create policy %I on public.%I for select to authenticated using(owner_id=auth.uid() and not public.is_banned())',t||'_select',t); execute format('create policy %I on public.%I for insert to authenticated with check(owner_id=auth.uid() and not public.is_banned())',t||'_insert',t); execute format('create policy %I on public.%I for update to authenticated using(owner_id=auth.uid() and not public.is_banned()) with check(owner_id=auth.uid() and not public.is_banned())',t||'_update',t); execute format('create policy %I on public.%I for delete to authenticated using(owner_id=auth.uid() and not public.is_banned())',t||'_delete',t); end loop; end $$;
+do $$ declare t text; guest_delete_guard text; begin foreach t in array array['topics','chapters','questions'] loop execute format('create policy %I on public.%I for select to authenticated using(owner_id=auth.uid() and not public.is_banned())',t||'_select',t); execute format('create policy %I on public.%I for insert to authenticated with check(owner_id=auth.uid() and not public.is_banned())',t||'_insert',t); execute format('create policy %I on public.%I for update to authenticated using(owner_id=auth.uid() and not public.is_banned()) with check(owner_id=auth.uid() and not public.is_banned())',t||'_update',t); guest_delete_guard:=case when t in ('topics','chapters') then ' and not public.is_guest_account()' else '' end; execute format('create policy %I on public.%I for delete to authenticated using(owner_id=auth.uid() and not public.is_banned()%s)',t||'_delete',t,guest_delete_guard); end loop; end $$;
 create policy attempts_all on public.attempts for all to authenticated using(owner_id=auth.uid() and not public.is_banned()) with check(owner_id=auth.uid() and not public.is_banned()); create policy answer_log_all on public.answer_log for all to authenticated using(owner_id=auth.uid() and not public.is_banned()) with check(owner_id=auth.uid() and not public.is_banned());
 create or replace function public.import_topic(p_topic jsonb,p_chapters jsonb,p_questions jsonb,p_replace text default null) returns void language plpgsql security definer set search_path=public as $$ declare uid uuid:=auth.uid(); lim int; cnt int; guest boolean; c jsonb; q jsonb; begin if uid is null or public.is_banned() then raise exception 'forbidden'; end if; if jsonb_array_length(p_questions)>5000 then raise exception 'too_large'; end if; if p_replace is not null then delete from public.topics where id=p_replace and owner_id=uid; end if; lim:=public.topic_limit(uid); select count(*) into cnt from public.topics where owner_id=uid; if lim is not null and cnt>=lim then select is_guest into guest from public.profiles where id=uid; if coalesce(guest,false) then raise exception 'topic_limit_guest'; else raise exception 'topic_limit'; end if; end if; insert into public.topics(id,owner_id,name,chapter_count,question_count,created_at) values(p_topic->>'id',uid,p_topic->>'name',jsonb_array_length(p_chapters),jsonb_array_length(p_questions),(p_topic->>'created_at')::bigint); for c in select value from jsonb_array_elements(p_chapters) loop insert into public.chapters(id,topic_id,owner_id,name,ord,question_count) values(c->>'id',p_topic->>'id',uid,c->>'name',(c->>'ord')::int,(c->>'question_count')::int); end loop; for q in select value from jsonb_array_elements(p_questions) loop insert into public.questions(id,topic_id,chapter_id,owner_id,source_id,ord,body,image,options,is_multiple,is_difficult) values(q->>'id',p_topic->>'id',q->>'chapter_id',uid,q->>'source_id',(q->>'ord')::int,q->>'body',q->>'image',q->'options',coalesce((q->>'is_multiple')::boolean,false),coalesce((q->>'is_difficult')::boolean,false)); end loop; end $$;
 create or replace function public.save_answer(p_attempt text,p_question text,p_selected jsonb,p_correct boolean,p_answered_at bigint) returns void language plpgsql security definer set search_path=public as $$ declare a public.attempts; begin select * into a from public.attempts where id=p_attempt and owner_id=auth.uid() for update; if not found or a.status<>'in_progress' or public.is_banned() then raise exception 'forbidden'; end if; update public.attempts set answers=jsonb_set(answers,array[p_question],jsonb_build_object('selected',p_selected,'correct',p_correct)),total=(select count(*) from jsonb_object_keys(jsonb_set(a.answers,array[p_question],jsonb_build_object('selected',p_selected,'correct',p_correct)))),correct=(select count(*) from jsonb_each(jsonb_set(a.answers,array[p_question],jsonb_build_object('selected',p_selected,'correct',p_correct))) where value->>'correct'='true') where id=p_attempt; insert into public.answer_log(owner_id,attempt_id,topic_id,chapter_id,question_id,mode,selected,is_correct,answered_at) values(auth.uid(),p_attempt,a.topic_id,a.chapter_id,p_question,a.mode,p_selected,p_correct,p_answered_at); end $$;
@@ -176,3 +177,154 @@ grant usage on schema public to anon, authenticated;
 grant execute on function public.create_topic_share(text) to authenticated;
 grant execute on function public.get_topic_share_preview(uuid) to anon, authenticated;
 grant execute on function public.import_shared_topic(uuid) to authenticated;
+-- Guest restrictions for existing San Quiz projects.
+-- Run this file in Supabase SQL Editor, then enable the Auth Hook described below.
+
+create or replace function public.is_guest_account()
+returns boolean
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select coalesce((select p.is_guest from public.profiles p where p.id = auth.uid()), false);
+$$;
+
+grant execute on function public.is_guest_account() to authenticated;
+
+-- Guests may edit their own content, but cannot remove a topic or its quiz sections.
+drop policy if exists topics_delete on public.topics;
+create policy topics_delete on public.topics
+for delete to authenticated
+using (owner_id = auth.uid() and not public.is_banned() and not public.is_guest_account());
+
+drop policy if exists chapters_delete on public.chapters;
+create policy chapters_delete on public.chapters
+for delete to authenticated
+using (owner_id = auth.uid() and not public.is_banned() and not public.is_guest_account());
+
+create or replace function public.reject_guest_quiz_delete()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if public.is_guest_account() then
+    raise exception 'guest_delete_forbidden' using errcode = '42501';
+  end if;
+  return old;
+end;
+$$;
+
+drop trigger if exists prevent_guest_topic_delete on public.topics;
+create trigger prevent_guest_topic_delete
+before delete on public.topics
+for each row execute function public.reject_guest_quiz_delete();
+
+drop trigger if exists prevent_guest_chapter_delete on public.chapters;
+create trigger prevent_guest_chapter_delete
+before delete on public.chapters
+for each row execute function public.reject_guest_quiz_delete();
+revoke all on function public.reject_guest_quiz_delete() from public, anon, authenticated;
+
+-- Keep only a short-lived IP lock; no client role can read or write this table.
+create table if not exists public.guest_signup_ip_locks (
+  ip_address inet primary key,
+  expires_at timestamptz not null
+);
+
+alter table public.guest_signup_ip_locks enable row level security;
+revoke all on table public.guest_signup_ip_locks from public, anon, authenticated;
+grant usage on schema public to supabase_auth_admin;
+grant all on table public.guest_signup_ip_locks to supabase_auth_admin;
+
+create or replace function public.hook_limit_guest_per_ip(event jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  request_ip inet;
+  claimed_ip inet;
+begin
+  if coalesce((event->'user'->>'is_anonymous')::boolean, false) is not true then
+    return '{}'::jsonb;
+  end if;
+
+  begin
+    request_ip := nullif(btrim(event->'metadata'->>'ip_address'), '')::inet;
+  exception when invalid_text_representation then
+    request_ip := null;
+  end;
+
+  if request_ip is null then
+    return jsonb_build_object('error', jsonb_build_object(
+      'code', 'guest_ip_unavailable',
+      'message', 'guest_ip_unavailable: Could not verify the network address for guest access.',
+      'http_code', 503
+    ));
+  end if;
+
+  delete from public.guest_signup_ip_locks where expires_at <= now();
+
+  insert into public.guest_signup_ip_locks(ip_address, expires_at)
+  values (request_ip, now() + interval '7 days')
+  on conflict (ip_address) do update
+    set expires_at = excluded.expires_at
+    where public.guest_signup_ip_locks.expires_at <= now()
+  returning ip_address into claimed_ip;
+
+  if not found then
+    return jsonb_build_object('error', jsonb_build_object(
+      'code', 'guest_ip_limit',
+      'message', 'guest_ip_limit: A guest account was already created from this network. Sign in or create a regular account.',
+      'http_code', 403
+    ));
+  end if;
+
+  return '{}'::jsonb;
+end;
+$$;
+
+revoke all on function public.hook_limit_guest_per_ip(jsonb) from public, anon, authenticated;
+grant execute on function public.hook_limit_guest_per_ip(jsonb) to supabase_auth_admin;
+
+-- Keep account deletion and IP-lock retention aligned with the seven-day guest lifetime.
+create extension if not exists pg_cron with schema pg_catalog;
+
+create or replace function public.cleanup_expired_guests()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  delete from public.guest_signup_ip_locks where expires_at <= now();
+  delete from auth.users where is_anonymous is true and created_at < now() - interval '7 days';
+end;
+$$;
+
+revoke all on function public.cleanup_expired_guests() from public, anon, authenticated;
+
+do $schedule$
+declare
+  existing_job record;
+begin
+  for existing_job in
+    select jobid from cron.job where jobname = 'san-quiz-delete-expired-guests'
+  loop
+    perform cron.unschedule(existing_job.jobid);
+  end loop;
+
+  perform cron.schedule(
+    'san-quiz-delete-expired-guests',
+    '*/15 * * * *',
+    'select public.cleanup_expired_guests();'
+  );
+end;
+$schedule$;
+
+-- In Supabase Dashboard, enable Authentication > Hooks > Before User Created
+-- and select public.hook_limit_guest_per_ip as the Postgres function.
