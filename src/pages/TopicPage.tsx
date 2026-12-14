@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import ConfirmDeleteTopic from '../components/ConfirmDeleteTopic'
 import EmptyState from '../components/EmptyState'
 import BookmarkIcon from '../components/BookmarkIcon'
-import { getChapters, getTopic, getTopicQuestions, deleteTopic, removeChapter } from '../db/topics'
+import { getChapters, getTopic, getTopicQuestionIndex, deleteTopic, removeChapter, type QuestionIndexRow } from '../db/topics'
 import { useAuth } from '../context/AuthContext'
 import { useI18n } from '../lib/useI18n'
 import { friendly } from '../lib/dbErrors'
@@ -14,7 +14,7 @@ import { encodeQuizSettings, readAttemptQuizSettings, readQuizSettings, writeQui
 import { formatElapsed } from '../lib/quizResults'
 import { supabase } from '../lib/supabase'
 import { isRecord } from '../lib/safe'
-import type { Question, QuizMode, Topic } from '../types/quiz'
+import type { QuizMode, Topic } from '../types/quiz'
 import type { ru } from '../lib/locales/ru'
 
 interface Chapter { id: string; name: string; ord: number; question_count: number }
@@ -97,13 +97,45 @@ function PracticeModeDialog({ chapterName, questionCount, markedCount, mistakesC
   </div>, document.body)
 }
 
+async function getLastAttempts(id: string, signal: AbortSignal) {
+  const latestByChapter: Record<string, ChapterAttemptSummary> = {}
+  if (supabase) {
+    try {
+      const { data, error: attemptsError } = await supabase.from('attempts')
+        .select('id,chapter_id,mode,started_at,finished_at,correct,question_ids')
+        .eq('topic_id', id)
+        .eq('status', 'finished')
+        .not('chapter_id', 'is', null)
+        .order('finished_at', { ascending: false })
+        .limit(1000)
+        .abortSignal(signal)
+      if (!attemptsError) {
+        for (const row of data ?? []) {
+          const chapterId = typeof row.chapter_id === 'string' ? row.chapter_id : ''
+          if (!chapterId || latestByChapter[chapterId]) continue
+          const kind: QuizSettingsKind = row.mode === 'exam' ? 'exam' : 'practice'
+          const attemptSettings = readAttemptQuizSettings(String(row.id), kind)
+          latestByChapter[chapterId] = {
+            correct: Number(row.correct ?? 0),
+            total: Array.isArray(row.question_ids) ? row.question_ids.length : 0,
+            startedAt: Number(row.started_at ?? 0),
+            finishedAt: Number(row.finished_at ?? row.started_at ?? 0),
+            timerEnabled: row.mode === 'exam' || attemptSettings.timerEnabled
+          }
+        }
+      }
+    } catch { /* Result summaries are optional; keep the topic available if history cannot load. */ }
+  }
+  return latestByChapter
+}
+
 export default function TopicPage() {
   const { id } = useParams()
   const { t } = useI18n()
   const { user } = useAuth()
   const navigate = useNavigate()
   const [topic, setTopic] = useState<Topic | null>(null)
-  const [questions, setQuestions] = useState<Question[]>([])
+  const [questions, setQuestions] = useState<QuestionIndexRow[]>([])
   const [mistakeIds, setMistakeIds] = useState<string[]>([])
   const [chapters, setChapters] = useState<Chapter[]>([])
   const [chapterAttempts, setChapterAttempts] = useState<Record<string, ChapterAttemptSummary>>({})
@@ -116,62 +148,52 @@ export default function TopicPage() {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deletingChapter, setDeletingChapter] = useState('')
   const [chapterMessage, setChapterMessage] = useState('')
-  const [studyCount, setStudyCount] = useState(0)
   const isGuest = user?.is_anonymous === true
 
   useEffect(() => {
     if (!id) { setLoading(false); return }
-    let active = true
+    const controller = new AbortController()
+    const { signal } = controller
     setLoading(true)
     const mistakeRequest: Promise<string[]> = supabase
-      ? Promise.resolve(supabase.rpc('my_mistake_ids')).then(({ data, error }) => {
+      ? Promise.resolve(supabase.rpc('my_mistake_ids').abortSignal(signal)).then(({ data, error }) => {
         if (error) return []
         const rows: unknown = data
         return Array.isArray(rows) ? rows.flatMap(row => isRecord(row) && typeof row.question_id === 'string' ? [row.question_id] : []) : []
       }).catch(() => [])
       : Promise.resolve([])
-    void Promise.all([getTopic(id), getTopicQuestions(id), getChapters(id), mistakeRequest])
-      .then(async ([topicRow, questionRows, chapterRows, loadedMistakeIds]) => {
-        if (!active) return
-        const latestByChapter: Record<string, ChapterAttemptSummary> = {}
-        if (supabase) {
-          try {
-            const { data, error: attemptsError } = await supabase.from('attempts')
-              .select('id,chapter_id,mode,started_at,finished_at,correct,question_ids')
-              .eq('topic_id', id)
-              .eq('status', 'finished')
-              .not('chapter_id', 'is', null)
-              .order('finished_at', { ascending: false })
-              .limit(1000)
-            if (!attemptsError) {
-              for (const row of data ?? []) {
-                const chapterId = typeof row.chapter_id === 'string' ? row.chapter_id : ''
-                if (!chapterId || latestByChapter[chapterId]) continue
-                const kind: QuizSettingsKind = row.mode === 'exam' ? 'exam' : 'practice'
-                const attemptSettings = readAttemptQuizSettings(String(row.id), kind)
-                latestByChapter[chapterId] = {
-                  correct: Number(row.correct ?? 0),
-                  total: Array.isArray(row.question_ids) ? row.question_ids.length : 0,
-                  startedAt: Number(row.started_at ?? 0),
-                  finishedAt: Number(row.finished_at ?? row.started_at ?? 0),
-                  timerEnabled: row.mode === 'exam' || attemptSettings.timerEnabled
-                }
-              }
-            }
-          } catch { /* Result summaries are optional; keep the topic available if history cannot load. */ }
-        }
-        if (!active) return
+    void getLastAttempts(id, signal).then(attempts => { if (!signal.aborted) setChapterAttempts(attempts) })
+    void Promise.all([getTopic(id, signal), getTopicQuestionIndex(id, signal), getChapters(id, signal), mistakeRequest])
+      .then(([topicRow, questionRows, chapterRows, loadedMistakeIds]) => {
+        if (signal.aborted) return
         setTopic(topicRow)
         setQuestions(questionRows)
         setChapters(chapterRows)
-        setChapterAttempts(latestByChapter)
         setMistakeIds(loadedMistakeIds)
-        setStudyCount(getStudyProgress(id, questionRows.map(question => question.id)).length)
       })
-      .catch(cause => { if (active) setError(friendly(cause, currentLanguage())) })
-      .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
+      .catch(cause => { if (!signal.aborted) setError(friendly(cause, currentLanguage())) })
+      .finally(() => { if (!signal.aborted) setLoading(false) })
+    return () => controller.abort()
   }, [id])
+
+  const studyCount = useMemo(() => id ? getStudyProgress(id, questions.map(q => q.id)).length : 0, [id, questions])
+  const { byChapter, difficultCount } = useMemo(() => {
+    const byChapter = new Map<string, { count: number; marked: number; mistakes: number }>()
+    const mistakes = new Set(mistakeIds)
+    let difficultCount = 0
+    for (const question of questions) {
+      const stats = byChapter.get(question.chapter_id) ?? { count: 0, marked: 0, mistakes: 0 }
+      stats.count++
+      if (question.is_difficult) {
+        stats.marked++
+        difficultCount++
+      }
+      if (mistakes.has(question.id)) stats.mistakes++
+      byChapter.set(question.chapter_id, stats)
+    }
+    return { byChapter, difficultCount }
+  }, [questions, mistakeIds])
+  const selectedStats = selectedChapter && byChapter.get(selectedChapter.id)
 
   const updateSettings = (kind: QuizSettingsKind, settings: QuizSettings) => {
     if (kind === 'practice') setPracticeSettings(settings)
@@ -195,7 +217,6 @@ export default function TopicPage() {
   if (error) return <EmptyState>{error}</EmptyState>
   if (!topic) return <EmptyState>{t('studyNotFound')}</EmptyState>
 
-  const difficultCount = questions.filter(question => question.isDifficult).length
   const startMarkedQuiz = () => {
     if (!difficultCount) return
     const settings: QuizSettings = {
@@ -221,14 +242,14 @@ export default function TopicPage() {
         <span className="marked-review-arrow" aria-hidden="true">→</span>
       </button>
       {chapters.length === 0 ? <EmptyState>{t('noModeQuestions')}</EmptyState> : <div className="chapter-grid">{chapters.map(chapter => {
-        const chapterQuestions = questions.filter(question => question.chapterId === chapter.id)
-        const markedInChapter = chapterQuestions.filter(question => question.isDifficult).length
+        const stats = byChapter.get(chapter.id)
+        const markedInChapter = stats?.marked ?? 0
         const lastAttempt = chapterAttempts[chapter.id]
         const percent = lastAttempt?.total ? Math.round(lastAttempt.correct / lastAttempt.total * 100) : 0
         const scoreTone = percent >= 75 ? 'green' : percent >= 50 ? 'yellow' : percent >= 25 ? 'orange' : 'red'
         return <article className="card chapter-choice" key={chapter.id}>
           <button type="button" className="chapter-select" onClick={() => setSelectedChapter(chapter)}>
-            <strong>{chapter.name}</strong><span>{t('questions')}: {chapterQuestions.length}</span><span className="chapter-mark-count" aria-label={t('difficultCount', { n: markedInChapter })}><BookmarkIcon active/>{markedInChapter}</span>
+            <strong>{chapter.name}</strong><span>{t('questions')}: {stats?.count ?? 0}</span><span className="chapter-mark-count" aria-label={t('difficultCount', { n: markedInChapter })}><BookmarkIcon active/>{markedInChapter}</span>
           </button>
           {lastAttempt && <div className={`chapter-quiz-summary ${scoreTone}`}>
             <span>{t('quizBlockScore', { correct: lastAttempt.correct, total: lastAttempt.total, percent })}</span>
@@ -252,9 +273,9 @@ export default function TopicPage() {
     {!isGuest && <button className="btn danger delete-topic-button" type="button" onClick={() => setConfirmDelete(true)}>{t('deleteTopic')}</button>}
     {selectedChapter && <PracticeModeDialog
       chapterName={selectedChapter.name}
-      questionCount={questions.filter(question => question.chapterId === selectedChapter.id).length}
-      markedCount={questions.filter(question => question.chapterId === selectedChapter.id && question.isDifficult).length}
-      mistakesCount={questions.filter(question => question.chapterId === selectedChapter.id && mistakeIds.includes(question.id)).length}
+      questionCount={selectedStats?.count ?? 0}
+      markedCount={selectedStats?.marked ?? 0}
+      mistakesCount={selectedStats?.mistakes ?? 0}
       settings={practiceSettings}
       onSettings={settings => updateSettings('practice', settings)}
       onClose={() => setSelectedChapter(null)}
@@ -266,7 +287,7 @@ export default function TopicPage() {
       const chapterId = deletingChapter
       setDeletingChapter('')
       void removeChapter(chapterId, topic.id).then(async () => {
-        const [nextChapters, nextQuestions] = await Promise.all([getChapters(topic.id), getTopicQuestions(topic.id)])
+        const [nextChapters, nextQuestions] = await Promise.all([getChapters(topic.id), getTopicQuestionIndex(topic.id)])
         setChapters(nextChapters)
         setQuestions(nextQuestions)
         setChapterMessage('')

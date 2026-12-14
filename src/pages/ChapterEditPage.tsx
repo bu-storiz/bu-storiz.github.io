@@ -18,10 +18,10 @@ export default function ChapterEditPage() {
 
   useEffect(() => {
     if (!topicId || !chapterId || chapterId === 'new') return
-    void Promise.all([getChapters(topicId), getTopicQuestions(topicId)])
-      .then(([chapters, all]) => {
+    void Promise.all([getChapters(topicId), getTopicQuestions(topicId, chapterId)])
+      .then(([chapters, chapterQuestions]) => {
         setName(chapters.find(chapter => chapter.id === chapterId)?.name ?? t('editorSection'))
-        setQuestions(all.filter(question => question.chapterId === chapterId))
+        setQuestions(chapterQuestions)
       })
       .catch(cause => setError(friendly(cause, currentLanguage())))
   }, [topicId, chapterId, t])

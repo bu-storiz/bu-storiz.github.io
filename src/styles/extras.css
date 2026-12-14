@@ -311,3 +311,20 @@ html[data-theme=dark] .review-outcome-pill.correct{color:#8ce5b5}html[data-theme
 @container (max-width: 11.75rem) {
   .chapter-quiz-summary { grid-column: 1 / -1; }
 }
+
+/* Keep the scroll range stable as the outline recycles off-screen rows. */
+.study-outline .study-question-list {
+  display: block;
+  flex: 1 1 auto;
+  overflow-anchor: none;
+  padding-block: 0;
+}
+.study-list-track { position: relative; }
+.study-list-track .study-list-item {
+  position: absolute;
+  height: 2.55rem;
+  cursor: pointer;
+  grid-template-columns: minmax(2rem, max-content) minmax(0, 1fr) 1.1rem;
+}
+.study-list-track .study-list-index { width: auto; padding-inline: .2rem; font-variant-numeric: tabular-nums; }
+.study-question-list:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: .6rem; }

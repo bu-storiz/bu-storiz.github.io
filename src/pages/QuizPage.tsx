@@ -75,7 +75,7 @@ export default function QuizPage() {
             navigate(`/result/${saved.id}`, { replace: true })
             return
           }
-          const all = await getTopicQuestions(saved.topic_id)
+          const all = await getTopicQuestions(saved.topic_id, saved.chapter_id)
           const byId = new Map(all.map(question => [question.id, question]))
           const ordered = saved.question_ids.flatMap(id => {
             const question = byId.get(id)
@@ -99,10 +99,7 @@ export default function QuizPage() {
         if (!topicId || !isQuizMode(routeMode)) throw new Error('question_missing')
         const kind: QuizSettingsKind = routeMode === 'exam' ? 'exam' : 'practice'
         const launchSettings = decodeQuizSettings(search, kind)
-        const all = await getTopicQuestions(topicId)
-        let candidates = chapterId && chapterId !== 'all'
-          ? all.filter(question => question.chapterId === chapterId)
-          : all
+        let candidates = await getTopicQuestions(topicId, chapterId === 'all' ? null : chapterId)
 
         if (routeMode === 'difficult') {
           candidates = candidates.filter(question => question.isDifficult)

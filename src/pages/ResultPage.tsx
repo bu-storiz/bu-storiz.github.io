@@ -35,7 +35,7 @@ export default function ResultPage() {
       try {
         const saved = routeAttempt?.id === attemptId ? routeAttempt : await getAttempt(attemptId)
         if (!saved) throw new Error(t('attemptNotFound'))
-        const [allQuestions, topicRow] = await Promise.all([getTopicQuestions(saved.topic_id), getTopic(saved.topic_id)])
+        const [allQuestions, topicRow] = await Promise.all([getTopicQuestions(saved.topic_id, saved.chapter_id), getTopic(saved.topic_id)])
         if (active) {
           setAttempt(saved)
           setQuestions(allQuestions)
