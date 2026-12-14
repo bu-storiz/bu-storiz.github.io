@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useProfile } from '../lib/cloud'
+import { monetagZones } from '../lib/ads'
 
+const IN_PAGE_PUSH_SCRIPT_ID = 'san-quiz-monetag-in-page-push'
 const VIGNETTE_SCRIPT_ID = 'san-quiz-monetag-vignette'
 
 const restrictedPath = (path: string): boolean =>
@@ -14,16 +16,22 @@ export default function MonetagAds() {
 
   useEffect(() => {
     const restricted = restrictedPath(pathname) || profile?.role === 'admin' || profile?.ads_disabled === true
-    if (restricted || !profile || document.getElementById(VIGNETTE_SCRIPT_ID)) return
+    if (restricted || !profile) return
 
-    // Vignette is a page-level banner and does not need the MultiTag service worker.
-    // Keep it as a single script; route changes must never trigger a document reload.
-    const vignette = document.createElement('script')
-    vignette.id = VIGNETTE_SCRIPT_ID
-    vignette.dataset.zone = '12398469'
-    vignette.src = 'https://n6wxm.com/vignette.min.js'
-    vignette.async = true
-    document.head.append(vignette)
+    // These standalone zones need no service worker. Inject them once into the
+    // document head, and never tie script loading to route changes or reloads.
+    const addZone = (id: string, zone: string, source: string): void => {
+      if (!/^\d+$/.test(zone) || document.getElementById(id)) return
+      const script = document.createElement('script')
+      script.id = id
+      script.dataset.zone = zone
+      script.src = source
+      script.async = true
+      document.head.append(script)
+    }
+
+    addZone(IN_PAGE_PUSH_SCRIPT_ID, monetagZones.inPagePush, 'https://nap5k.com/tag.min.js')
+    addZone(VIGNETTE_SCRIPT_ID, monetagZones.vignette, 'https://n6wxm.com/vignette.min.js')
   }, [pathname, profile?.ads_disabled, profile?.role])
 
   return null
