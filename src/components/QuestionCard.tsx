@@ -76,8 +76,8 @@ export default function QuestionCard({ question, selected, onToggle, onDifficult
       })}
     </div>
     {(showCheckButton && !checked || footer) && <div className="question-card-controls">
-      {!checked && showCheckButton && <button className="btn primary question-check" type="button" disabled={busy || !selected.length} onClick={onCheck}>{t('checkAnswer')}</button>}
       {footer}
+      {!checked && showCheckButton && <button className="btn primary question-check" type="button" disabled={busy || !selected.length} onClick={onCheck}>{t('checkAnswer')}</button>}
     </div>}
     {viewer && question.image && <ImageViewer src={question.image} onClose={() => setViewer(false)}/>}
   </article>
