@@ -288,7 +288,7 @@ export default function QuizPage() {
         : undefined}
       footer={<nav className="quiz-navigation quiz-navigation-inline" aria-label={t('quizNavigation')}>
         <button className="btn" type="button" disabled={currentIndex === 0 || busy} onClick={() => void moveTo(currentIndex - 1)}>← {t('studyPrevious')}</button>
-        <button className="btn primary" type="button" disabled={busy} onClick={() => void moveTo(currentIndex + 1)}>{currentIndex + 1 === questions.length ? t('finish') : t('studyNext')} →</button>
+        <button className="btn" type="button" disabled={busy} onClick={() => void moveTo(currentIndex + 1)}>{currentIndex + 1 === questions.length ? t('finish') : t('studyNext')} →</button>
       </nav>}
     />
     {feedback && <div className={`quiz-feedback ${feedback === 'wrong' ? 'incorrect' : feedback}`} role="status">{t(checkOutcomeTitle[feedback])}</div>}

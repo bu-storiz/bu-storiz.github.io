@@ -125,10 +125,12 @@ html[data-theme=dark] .setting-option[aria-selected=true] { color:#a9c8ff; }
 @media(max-width:600px) { .focus-mode-toggle { right:.75rem; bottom:.75rem; width:2.2rem; height:2.2rem; min-height:2.2rem; } }
 @media(prefers-reduced-motion:reduce) { .focus-mode-toggle { transition:none; } }
 
-.question-card-controls { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:.65rem; margin-top:1.2rem; }
-.question-card-controls .question-check { flex:0 0 auto; width:auto; min-width:0; margin:0; }
-.question-card-controls .quiz-navigation { display:flex; flex:0 1 auto; align-items:center; justify-content:center; width:auto; gap:.55rem; margin:0; }
-.question-card-controls .quiz-navigation>.btn { flex:0 1 auto; min-width:0; white-space:nowrap; }
+.question-card-controls { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:.65rem; margin-top:1.2rem; }
+.question-card-controls .question-check { grid-column:2; grid-row:1; justify-self:center; width:auto; min-width:0; margin:0; }
+.question-card-controls .quiz-navigation { display:contents; }
+.question-card-controls .quiz-navigation>.btn { min-width:0; white-space:nowrap; }
+.question-card-controls .quiz-navigation>.btn:first-child { grid-column:1; grid-row:1; justify-self:start; }
+.question-card-controls .quiz-navigation>.btn:last-child { grid-column:3; grid-row:1; justify-self:end; }
 .quiz-progress-track { isolation:isolate; overflow:visible; }
 .quiz-progress-track::before { position:absolute; z-index:-1; inset:-.25rem 0; border-radius:999px; background:color-mix(in srgb,var(--brand) 5%,transparent); opacity:0; content:""; transition:opacity .22s ease; }
 .quiz-progress-track:hover::before,.quiz-progress-track:focus-visible::before { opacity:1; }
@@ -140,8 +142,7 @@ html[data-theme=dark] .setting-option[aria-selected=true] { color:#a9c8ff; }
 .quiz-mode-option:disabled:hover { border-color:color-mix(in srgb,var(--line) 68%,var(--glass-stroke)); }
 .quiz-mode-option:disabled:hover>i { transform:none; background:color-mix(in srgb,var(--brand) 10%,var(--surface)); color:var(--muted); }
 @media(max-width:600px) {
-  .question-card-controls { gap:.5rem; }
-  .question-card-controls .quiz-navigation { gap:.35rem; }
+  .question-card-controls { gap:.35rem; }
   .question-card-controls .question-check,.question-card-controls .quiz-navigation>.btn { padding-inline:.7rem; font-size:.88rem; }
 }
 @media(prefers-reduced-motion:reduce) {
