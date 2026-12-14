@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Question } from '../types/quiz'
 import { useI18n } from '../lib/useI18n'
+import BookmarkIcon from './BookmarkIcon'
 
 function ImageViewer({ src, onClose }: { src: string; onClose: () => void }) {
   const [zoom, setZoom] = useState(1)
@@ -63,7 +64,7 @@ export default function QuestionCard({ question, selected, onToggle, onDifficult
   return <article className={`card question-card ${question.isDifficult ? 'is-difficult' : ''}`}>
     <header className="question-card-header">
       <span className="question-number">ID {question.sourceId ?? question.order ?? '—'}</span>
-      {headerRight ?? <button type="button" className={`difficulty-toggle ${question.isDifficult ? 'active' : ''}`} onClick={onDifficulty}>{question.isDifficult ? t('unmarkDifficult') : t('markDifficult')}</button>}
+      {headerRight ?? <button type="button" className={`difficulty-toggle ${question.isDifficult ? 'active' : ''}`} aria-pressed={question.isDifficult} onClick={onDifficulty}><BookmarkIcon active={question.isDifficult}/><span>{question.isDifficult ? t('unmarkDifficult') : t('markDifficult')}</span></button>}
     </header>
     <h2>{question.text}</h2>
     {question.image && <button className="question-image-trigger" type="button" onClick={() => setViewer(true)} aria-label={t('openImage')}>

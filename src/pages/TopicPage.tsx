@@ -3,19 +3,22 @@ import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import ConfirmDeleteTopic from '../components/ConfirmDeleteTopic'
 import EmptyState from '../components/EmptyState'
+import BookmarkIcon from '../components/BookmarkIcon'
 import { getChapters, getTopic, getTopicQuestions, deleteTopic, removeChapter } from '../db/topics'
 import { useAuth } from '../context/AuthContext'
 import { useI18n } from '../lib/useI18n'
 import { friendly } from '../lib/dbErrors'
 import { currentLanguage } from '../lib/settings'
 import { getStudyProgress } from '../lib/studyProgress'
-import { encodeQuizSettings, readQuizSettings, writeQuizSettings, type QuizSettings, type QuizSettingsKind } from '../lib/quizSettings'
+import { encodeQuizSettings, readAttemptQuizSettings, readQuizSettings, writeQuizSettings, type QuizSettings, type QuizSettingsKind } from '../lib/quizSettings'
+import { formatElapsed } from '../lib/quizResults'
 import { supabase } from '../lib/supabase'
 import { isRecord } from '../lib/safe'
 import type { Question, QuizMode, Topic } from '../types/quiz'
 import type { ru } from '../lib/locales/ru'
 
 interface Chapter { id: string; name: string; ord: number; question_count: number }
+interface ChapterAttemptSummary { correct: number; total: number; startedAt: number; finishedAt: number; timerEnabled: boolean }
 type TranslationKey = keyof typeof ru
 
 const modeOptions: Array<{ mode: QuizMode; title: TranslationKey; description: TranslationKey }> = [
@@ -103,6 +106,7 @@ export default function TopicPage() {
   const [questions, setQuestions] = useState<Question[]>([])
   const [mistakeIds, setMistakeIds] = useState<string[]>([])
   const [chapters, setChapters] = useState<Chapter[]>([])
+  const [chapterAttempts, setChapterAttempts] = useState<Record<string, ChapterAttemptSummary>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selectedChapter, setSelectedChapter] = useState<Chapter | null>(null)
@@ -127,11 +131,40 @@ export default function TopicPage() {
       }).catch(() => [])
       : Promise.resolve([])
     void Promise.all([getTopic(id), getTopicQuestions(id), getChapters(id), mistakeRequest])
-      .then(([topicRow, questionRows, chapterRows, loadedMistakeIds]) => {
+      .then(async ([topicRow, questionRows, chapterRows, loadedMistakeIds]) => {
+        if (!active) return
+        const latestByChapter: Record<string, ChapterAttemptSummary> = {}
+        if (supabase) {
+          try {
+            const { data, error: attemptsError } = await supabase.from('attempts')
+              .select('id,chapter_id,mode,started_at,finished_at,correct,question_ids')
+              .eq('topic_id', id)
+              .eq('status', 'finished')
+              .not('chapter_id', 'is', null)
+              .order('finished_at', { ascending: false })
+              .limit(1000)
+            if (!attemptsError) {
+              for (const row of data ?? []) {
+                const chapterId = typeof row.chapter_id === 'string' ? row.chapter_id : ''
+                if (!chapterId || latestByChapter[chapterId]) continue
+                const kind: QuizSettingsKind = row.mode === 'exam' ? 'exam' : 'practice'
+                const attemptSettings = readAttemptQuizSettings(String(row.id), kind)
+                latestByChapter[chapterId] = {
+                  correct: Number(row.correct ?? 0),
+                  total: Array.isArray(row.question_ids) ? row.question_ids.length : 0,
+                  startedAt: Number(row.started_at ?? 0),
+                  finishedAt: Number(row.finished_at ?? row.started_at ?? 0),
+                  timerEnabled: row.mode === 'exam' || attemptSettings.timerEnabled
+                }
+              }
+            }
+          } catch { /* Result summaries are optional; keep the topic available if history cannot load. */ }
+        }
         if (!active) return
         setTopic(topicRow)
         setQuestions(questionRows)
         setChapters(chapterRows)
+        setChapterAttempts(latestByChapter)
         setMistakeIds(loadedMistakeIds)
         setStudyCount(getStudyProgress(id, questionRows.map(question => question.id)).length)
       })
@@ -163,19 +196,44 @@ export default function TopicPage() {
   if (!topic) return <EmptyState>{t('studyNotFound')}</EmptyState>
 
   const difficultCount = questions.filter(question => question.isDifficult).length
+  const startMarkedQuiz = () => {
+    if (!difficultCount) return
+    const settings: QuizSettings = {
+      ...practiceSettings,
+      questionCount: Math.min(difficultCount, 1000),
+      shuffle: true,
+      instantCheck: true,
+      timerEnabled: false
+    }
+    navigate(`/quiz/${encodeURIComponent(topic.id)}/all/difficult?${encodeQuizSettings(settings)}`)
+  }
   return <>
     <Link to="/">← {t('toTopics')}</Link>
-    <header className="topic-page-heading"><div><h1>{topic.name}</h1><p>{t('topicSummary', { chapters: chapters.length, questions: questions.length })} · 🔥 {difficultCount}</p></div></header>
+    <header className="topic-page-heading"><div><h1>{topic.name}</h1><p>{t('topicSummary', { chapters: chapters.length, questions: questions.length })}<span className="topic-mark-count" aria-label={t('difficultCount', { n: difficultCount })}><BookmarkIcon active/>{difficultCount}</span></p></div></header>
     <Link className="study-entry card" to={`/study/${encodeURIComponent(topic.id)}`}><span className="study-entry-icon" aria-hidden="true">▤</span><span className="study-entry-copy"><strong>{t('studyDocument')}</strong><small>{t('studyProgress', { studied: studyCount, total: questions.length })}</small></span><span className="study-entry-arrow" aria-hidden="true">→</span></Link>
 
     <section className="topic-quiz-list" aria-labelledby="topic-quiz-list-title">
       <div className="home-section-heading"><h2 id="topic-quiz-list-title">{t('chooseChapter')}</h2><span className="pill">{chapters.length}</span></div>
+      <button type="button" className="card marked-review-entry" disabled={!difficultCount} onClick={startMarkedQuiz}>
+        <span className="marked-review-icon"><BookmarkIcon active/></span>
+        <span className="marked-review-copy"><strong>{t('startMarkedQuiz')}</strong><small>{t('markedQuestionsDescription')}</small></span>
+        <span className="pill marked-review-count">{t('questions')}: {difficultCount}</span>
+        <span className="marked-review-arrow" aria-hidden="true">→</span>
+      </button>
       {chapters.length === 0 ? <EmptyState>{t('noModeQuestions')}</EmptyState> : <div className="chapter-grid">{chapters.map(chapter => {
         const chapterQuestions = questions.filter(question => question.chapterId === chapter.id)
+        const markedInChapter = chapterQuestions.filter(question => question.isDifficult).length
+        const lastAttempt = chapterAttempts[chapter.id]
+        const percent = lastAttempt?.total ? Math.round(lastAttempt.correct / lastAttempt.total * 100) : 0
+        const scoreTone = percent >= 75 ? 'green' : percent >= 50 ? 'yellow' : percent >= 25 ? 'orange' : 'red'
         return <article className="card chapter-choice" key={chapter.id}>
           <button type="button" className="chapter-select" onClick={() => setSelectedChapter(chapter)}>
-            <strong>{chapter.name}</strong><span>{t('questions')}: {chapterQuestions.length}</span><span>🔥 {chapterQuestions.filter(question => question.isDifficult).length}</span>
+            <strong>{chapter.name}</strong><span>{t('questions')}: {chapterQuestions.length}</span><span className="chapter-mark-count" aria-label={t('difficultCount', { n: markedInChapter })}><BookmarkIcon active/>{markedInChapter}</span>
           </button>
+          {lastAttempt && <div className={`chapter-quiz-summary ${scoreTone}`}>
+            <span>{t('quizBlockScore', { correct: lastAttempt.correct, total: lastAttempt.total, percent })}</span>
+            {lastAttempt.timerEnabled && <span className="chapter-quiz-time">◷ {formatElapsed(lastAttempt.finishedAt - lastAttempt.startedAt)}</span>}
+          </div>}
           <div className="row chapter-actions">
             <Link className="chapter-icon-button edit" title={t('editSection')} aria-label={t('editSection')} to={`/topic/${encodeURIComponent(topic.id)}/chapter/${encodeURIComponent(chapter.id)}/edit`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L19.7 7.8a2.1 2.1 0 0 0-3-3L4 16.5Z"/><path d="m14.8 6.7 2.9 2.9"/></svg></Link>
             {!isGuest && <button type="button" className="chapter-icon-button delete" title={t('deleteTopic')} aria-label={t('deleteTopic')} onClick={() => setDeletingChapter(chapter.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></button>}

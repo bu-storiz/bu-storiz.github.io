@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import EmptyState from '../components/EmptyState'
+import BookmarkIcon from '../components/BookmarkIcon'
 import { getTopic, getTopicQuestions, setQuestionDifficult } from '../db/topics'
 import { friendly } from '../lib/dbErrors'
 import { useI18n } from '../lib/useI18n'
@@ -110,8 +111,8 @@ export default function StudyPage() {
         <article className={`card study-card ${question.isDifficult ? 'is-difficult' : ''}`} key={question.id}>
           <header className="study-card-header">
             <span className="pill">{t('questionOf', { current: index + 1, total: questions.length })}</span>
-            <button type="button" className={`difficulty-toggle ${question.isDifficult ? 'active' : ''}`} onClick={() => void toggleDifficulty()} disabled={difficultyBusy}>
-              {question.isDifficult ? t('unmarkDifficult') : t('markDifficult')}
+            <button type="button" className={`difficulty-toggle ${question.isDifficult ? 'active' : ''}`} aria-pressed={question.isDifficult} onClick={() => void toggleDifficulty()} disabled={difficultyBusy}>
+              <BookmarkIcon active={question.isDifficult}/><span>{question.isDifficult ? t('unmarkDifficult') : t('markDifficult')}</span>
             </button>
           </header>
           <h2>{question.text}</h2>
@@ -149,7 +150,7 @@ export default function StudyPage() {
             return <button ref={questionIndex === index ? listRef : null} data-current={questionIndex === index} className={`study-list-item ${questionIndex === index ? 'active' : ''}`} type="button" key={item.id} onClick={() => { go(questionIndex); setListOpen(false) }}>
               <span className="study-list-index">{questionIndex + 1}</span>
               <span className="study-list-title">{item.text}</span>
-              {item.isDifficult && <span className="study-list-flame" aria-label={t('difficultCount', { n: 1 })}>🔥</span>}
+              {item.isDifficult && <span className="study-list-bookmark" aria-label={t('difficultCount', { n: 1 })}><BookmarkIcon active/></span>}
             </button>
           })}
         </div>

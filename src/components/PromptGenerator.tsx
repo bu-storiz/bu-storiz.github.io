@@ -43,6 +43,7 @@ export default function PromptGenerator() {
       </div>
     </div>
     <label className="field">{t('theme')}<input value={topic || t('defaultPromptTopic')} onChange={event => setTopic(event.target.value)} /></label>
+    <p className="prompt-count-caption">{t('promptQuestionCount')}</p>
     <div className="row prompt-controls">
       {[15, 25, 30, 50].map(number => <button type="button" className={'btn ' + (count === number ? 'primary' : '')} key={number} onClick={() => setCount(number)}>{number}</button>)}
       <label className="prompt-count"><span aria-hidden="true">N</span><input aria-label={t('promptQuestionCount')} type="number" min="1" max="5000" value={count} onChange={event => setCount(Math.max(1, Math.min(5000, Number(event.target.value) || 1)))} /></label>

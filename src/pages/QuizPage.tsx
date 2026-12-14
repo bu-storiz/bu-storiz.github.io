@@ -253,9 +253,13 @@ export default function QuizPage() {
   }
 
   const toggleMarked = () => {
-    void setQuestionDifficult(question.id, !question.isDifficult)
-      .then(() => setQuestions(current => current.map(item => item.id === question.id ? { ...item, isDifficult: !item.isDifficult } : item)))
-      .catch(cause => setSaveError(friendly(cause, currentLanguage())))
+    const nextValue = !question.isDifficult
+    setQuestions(current => current.map(item => item.id === question.id ? { ...item, isDifficult: nextValue } : item))
+    void setQuestionDifficult(question.id, nextValue)
+      .catch(cause => {
+        setQuestions(current => current.map(item => item.id === question.id && item.isDifficult === nextValue ? { ...item, isDifficult: !nextValue } : item))
+        setSaveError(friendly(cause, currentLanguage()))
+      })
   }
 
   const checkOutcomeTitle: Record<AnswerOutcome, TranslationKey> = {
