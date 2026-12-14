@@ -30,7 +30,9 @@ export default function MonetagAds() {
       document.head.append(script)
     }
 
-    addZone(IN_PAGE_PUSH_SCRIPT_ID, monetagZones.inPagePush, 'https://nap5k.com/tag.min.js')
+    monetagZones.inPagePush.forEach(zone => {
+      addZone(`${IN_PAGE_PUSH_SCRIPT_ID}-${zone}`, zone, 'https://nap5k.com/tag.min.js')
+    })
     addZone(VIGNETTE_SCRIPT_ID, monetagZones.vignette, 'https://n6wxm.com/vignette.min.js')
   }, [pathname, profile?.ads_disabled, profile?.role])
 
