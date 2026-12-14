@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import EmptyState from '../components/EmptyState'
 import QuestionCard from '../components/QuestionCard'
+import ProgressBar from '../components/ProgressBar'
 import { getAttempt, pickQuestionIds, saveAnswer, startAttempt } from '../db/progress'
 import { getTopicQuestions, setQuestionDifficult } from '../db/topics'
 import { supabase } from '../lib/supabase'
@@ -223,7 +224,7 @@ export default function QuizPage() {
   }
 
   const moveTo = async (targetIndex: number) => {
-    if (targetIndex < 0 || targetIndex > questions.length || busy) return
+    if (targetIndex < 0 || targetIndex > questions.length || targetIndex === currentIndex || busy) return
     setBusy(true)
     setSaveError('')
     try {
@@ -266,7 +267,7 @@ export default function QuizPage() {
   return <main className="quiz-session">
     <div className="quiz-session-topline"><Link to={`/topic/${encodeURIComponent(attempt.topic_id)}`}>← {t('back')}</Link><span className="pill">{t(modeKeys[attemptMode])}</span></div>
     <h1>{t('questionOf', { current: currentIndex + 1, total: questions.length })}</h1>
-    <div className="bar quiz-progress" role="progressbar" aria-valuenow={currentIndex + 1} aria-valuemin={1} aria-valuemax={questions.length}><i style={{ width: `${(currentIndex + 1) / questions.length * 100}%` }}/></div>
+    <ProgressBar value={(currentIndex + 1) / questions.length * 100} current={currentIndex} total={questions.length} onSeek={index => void moveTo(index)} label={t('quizProgress')}/>
     <QuestionCard
       question={shuffled.question}
       selected={displayedSelection}
@@ -285,12 +286,12 @@ export default function QuizPage() {
       headerRight={isExam
         ? <output className="quiz-exam-timer" aria-label={t('timeLimit')}>{formatElapsed(remainingMs)}</output>
         : undefined}
+      footer={<nav className="quiz-navigation quiz-navigation-inline" aria-label={t('quizNavigation')}>
+        <button className="btn" type="button" disabled={currentIndex === 0 || busy} onClick={() => void moveTo(currentIndex - 1)}>← {t('studyPrevious')}</button>
+        <button className="btn" type="button" disabled={busy} onClick={() => void moveTo(currentIndex + 1)}>{currentIndex + 1 === questions.length ? t('finish') : t('studyNext')} →</button>
+      </nav>}
     />
     {feedback && <div className={`quiz-feedback ${feedback === 'wrong' ? 'incorrect' : feedback}`} role="status">{t(checkOutcomeTitle[feedback])}</div>}
     {saveError && <p className="alert error" role="alert">{saveError}</p>}
-    <nav className="quiz-navigation" aria-label={t('quizNavigation')}>
-      <button className="btn" type="button" disabled={currentIndex === 0 || busy} onClick={() => void moveTo(currentIndex - 1)}>← {t('studyPrevious')}</button>
-      <button className="btn primary" type="button" disabled={busy} onClick={() => void moveTo(currentIndex + 1)}>{currentIndex + 1 === questions.length ? t('finish') : t('studyNext')} →</button>
-    </nav>
   </main>
 }

@@ -10,6 +10,8 @@ import { friendly } from '../lib/dbErrors'
 import { currentLanguage } from '../lib/settings'
 import { getStudyProgress } from '../lib/studyProgress'
 import { encodeQuizSettings, readQuizSettings, writeQuizSettings, type QuizSettings, type QuizSettingsKind } from '../lib/quizSettings'
+import { supabase } from '../lib/supabase'
+import { isRecord } from '../lib/safe'
 import type { Question, QuizMode, Topic } from '../types/quiz'
 import type { ru } from '../lib/locales/ru'
 
@@ -41,9 +43,11 @@ function QuizSettingsFields({ kind, value, onChange, questionMax, t, disabled = 
   </div>
 }
 
-function PracticeModeDialog({ chapterName, questionCount, settings, onSettings, onClose, onStart, t }: {
+function PracticeModeDialog({ chapterName, questionCount, markedCount, mistakesCount, settings, onSettings, onClose, onStart, t }: {
   chapterName: string
   questionCount: number
+  markedCount: number
+  mistakesCount: number
   settings: QuizSettings
   onSettings: (next: QuizSettings) => void
   onClose: () => void
@@ -72,9 +76,13 @@ function PracticeModeDialog({ chapterName, questionCount, settings, onSettings, 
       <button className="quiz-launch-close" type="button" aria-label={t('closeSettings')} onClick={close}>×</button>
       <span className="quiz-launch-eyebrow">{chapterName}</span>
       <h2 id="quiz-launch-title">{t('practiceModesTitle')}</h2>
-      <div className="quiz-mode-options">{modeOptions.map(option => <button className="card quiz-mode-option" key={option.mode} type="button" onClick={() => onStart(option.mode)}>
-        <strong>{t(option.title)}</strong><span>{t(option.description)}</span><i aria-hidden="true">→</i>
-      </button>)}</div>
+      <div className="quiz-mode-options">{modeOptions.map(option => {
+        const availableCount = option.mode === 'difficult' ? markedCount : option.mode === 'mistakes' ? mistakesCount : questionCount
+        const unavailable = availableCount === 0
+        return <button className={`card quiz-mode-option ${unavailable ? 'is-unavailable' : ''}`} key={option.mode} type="button" disabled={unavailable} aria-disabled={unavailable} onClick={() => onStart(option.mode)}>
+          <strong>{t(option.title)}</strong><span>{t(option.description)}</span><small>{t('questions')}: {availableCount}</small><i aria-hidden="true">{unavailable ? '—' : '→'}</i>
+        </button>
+      })}</div>
       <button className="quiz-settings-disclosure" type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
         <span>{t('quizSettings')}</span><span className={expanded ? 'quiz-settings-chevron expanded' : 'quiz-settings-chevron'} aria-hidden="true">⌄</span>
       </button>
@@ -93,6 +101,7 @@ export default function TopicPage() {
   const navigate = useNavigate()
   const [topic, setTopic] = useState<Topic | null>(null)
   const [questions, setQuestions] = useState<Question[]>([])
+  const [mistakeIds, setMistakeIds] = useState<string[]>([])
   const [chapters, setChapters] = useState<Chapter[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -110,12 +119,20 @@ export default function TopicPage() {
     if (!id) { setLoading(false); return }
     let active = true
     setLoading(true)
-    void Promise.all([getTopic(id), getTopicQuestions(id), getChapters(id)])
-      .then(([topicRow, questionRows, chapterRows]) => {
+    const mistakeRequest: Promise<string[]> = supabase
+      ? Promise.resolve(supabase.rpc('my_mistake_ids')).then(({ data, error }) => {
+        if (error) return []
+        const rows: unknown = data
+        return Array.isArray(rows) ? rows.flatMap(row => isRecord(row) && typeof row.question_id === 'string' ? [row.question_id] : []) : []
+      }).catch(() => [])
+      : Promise.resolve([])
+    void Promise.all([getTopic(id), getTopicQuestions(id), getChapters(id), mistakeRequest])
+      .then(([topicRow, questionRows, chapterRows, loadedMistakeIds]) => {
         if (!active) return
         setTopic(topicRow)
         setQuestions(questionRows)
         setChapters(chapterRows)
+        setMistakeIds(loadedMistakeIds)
         setStudyCount(getStudyProgress(id, questionRows.map(question => question.id)).length)
       })
       .catch(cause => { if (active) setError(friendly(cause, currentLanguage())) })
@@ -175,7 +192,17 @@ export default function TopicPage() {
     </section>
 
     {!isGuest && <button className="btn danger delete-topic-button" type="button" onClick={() => setConfirmDelete(true)}>{t('deleteTopic')}</button>}
-    {selectedChapter && <PracticeModeDialog chapterName={selectedChapter.name} questionCount={questions.filter(question => question.chapterId === selectedChapter.id).length} settings={practiceSettings} onSettings={settings => updateSettings('practice', settings)} onClose={() => setSelectedChapter(null)} onStart={startQuiz} t={t}/>}
+    {selectedChapter && <PracticeModeDialog
+      chapterName={selectedChapter.name}
+      questionCount={questions.filter(question => question.chapterId === selectedChapter.id).length}
+      markedCount={questions.filter(question => question.chapterId === selectedChapter.id && question.isDifficult).length}
+      mistakesCount={questions.filter(question => question.chapterId === selectedChapter.id && mistakeIds.includes(question.id)).length}
+      settings={practiceSettings}
+      onSettings={settings => updateSettings('practice', settings)}
+      onClose={() => setSelectedChapter(null)}
+      onStart={startQuiz}
+      t={t}
+    />}
     {confirmDelete && <ConfirmDeleteTopic name={topic.name} description={t('deleteTopicWarning', { name: topic.name })} onCancel={() => setConfirmDelete(false)} onConfirm={() => { setConfirmDelete(false); void deleteTopic(topic.id).then(() => navigate('/')).catch(cause => setError(friendly(cause, currentLanguage()))) }}/>} 
     {deletingChapter && <ConfirmDeleteTopic title={t('deleteChapter')} description={t('deleteChapterWarning', { name: chapters.find(chapter => chapter.id === deletingChapter)?.name ?? '' })} name={chapters.find(chapter => chapter.id === deletingChapter)?.name ?? ''} onCancel={() => setDeletingChapter('')} onConfirm={() => {
       const chapterId = deletingChapter

@@ -53,9 +53,10 @@ interface QuestionCardProps {
   busy?: boolean
   showCheckButton?: boolean
   headerRight?: ReactNode
+  footer?: ReactNode
 }
 
-export default function QuestionCard({ question, selected, onToggle, onDifficulty, onCheck = () => undefined, checked = false, busy = false, showCheckButton = true, headerRight }: QuestionCardProps) {
+export default function QuestionCard({ question, selected, onToggle, onDifficulty, onCheck = () => undefined, checked = false, busy = false, showCheckButton = true, headerRight, footer }: QuestionCardProps) {
   const [viewer, setViewer] = useState(false)
   const { t } = useI18n()
   return <article className={`card question-card ${question.isDifficult ? 'is-difficult' : ''}`}>
@@ -74,7 +75,10 @@ export default function QuestionCard({ question, selected, onToggle, onDifficult
         return <button type="button" className={`question-option ${selected.includes(index) ? 'selected' : ''} ${state}`} key={`${question.id}-${index}`} onClick={() => onToggle(index)}>{option.text}</button>
       })}
     </div>
-    {!checked && showCheckButton && <button className="btn primary question-check" disabled={busy || !selected.length} onClick={onCheck}>{t('checkAnswer')}</button>}
+    {(showCheckButton && !checked || footer) && <div className="question-card-controls">
+      {!checked && showCheckButton && <button className="btn primary question-check" type="button" disabled={busy || !selected.length} onClick={onCheck}>{t('checkAnswer')}</button>}
+      {footer}
+    </div>}
     {viewer && question.image && <ImageViewer src={question.image} onClose={() => setViewer(false)}/>}
   </article>
 }

@@ -17,7 +17,7 @@ export default function ProgressBar({ value, current, total, onSeek, label }: {
   }
   return <div
     ref={ref}
-    className="bar quiz-progress-track"
+    className="bar quiz-progress quiz-progress-track"
     role="slider"
     tabIndex={0}
     aria-label={label}
