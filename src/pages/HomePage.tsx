@@ -151,11 +151,11 @@ export default function HomePage() {
             {sharingTopicId === topic.id && shareUrl && <div className="home-share-link"><p role="status">{shareStatus}</p><div><input aria-label={t('shareLink')} readOnly value={shareUrl} onFocus={event => event.currentTarget.select()}/><button className="btn" type="button" onClick={() => void copyShareUrl()}>{t('shareCopyButton')}</button></div></div>}
             {sharingTopicId === topic.id && shareStatus && !shareUrl && <p className="home-share-error" role="alert">{shareStatus}</p>}
           </article>)}</div>}
-        {topics.length > 5 && <button className="btn home-expand" aria-expanded={showAll} onClick={() => setShowAll(value => !value)}>{showAll ? 'Свернуть темы' : 'Показать все темы'}<span className={showAll ? 'rotated' : ''} aria-hidden="true">⌄</span></button>}
+        {topics.length > 5 && <button className="btn home-expand" aria-expanded={showAll} onClick={() => setShowAll(value => !value)}>{showAll ? t('collapseTopics') : t('expandTopics')}<span className={showAll ? 'rotated' : ''} aria-hidden="true">⌄</span></button>}
       </section>
       <section className="home-resume">
         <div className="home-section-heading"><h2>{t('resume')}</h2><span className="pill">{attempts.length}</span></div>
-        {attempts.length === 0 ? <div className="card muted">Нет незавершённых квизов</div> : attempts.map(attempt => {
+        {attempts.length === 0 ? <div className="card muted">{t('noIncompleteQuizzes')}</div> : attempts.map(attempt => {
           const topic = topics.find(item => item.id === attempt.topic_id)
           const chapter = attempt.chapter_id ? chapterNames[`${attempt.topic_id}:${attempt.chapter_id}`] ?? t('chapters') : t('allTopic')
           return <article className="card resume-card" key={attempt.id}>

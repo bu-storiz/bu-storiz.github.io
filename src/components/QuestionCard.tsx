@@ -6,6 +6,7 @@ import { useI18n } from '../lib/useI18n'
 function ImageViewer({ src, onClose }: { src: string; onClose: () => void }) {
   const [zoom, setZoom] = useState(1)
   const [closing, setClosing] = useState(false)
+  const { t } = useI18n()
   const close = useCallback(() => {
     if (closing) return
     setClosing(true)
@@ -29,15 +30,15 @@ function ImageViewer({ src, onClose }: { src: string; onClose: () => void }) {
   }, [close])
 
   return createPortal(<div className={`image-viewer-overlay ${closing ? 'is-closing' : ''}`} role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
-    <section className="image-viewer" role="dialog" aria-modal="true" aria-label="Просмотр изображения">
-      <header><span>Просмотр изображения</span><div>
-        <button type="button" aria-label="Уменьшить" onClick={() => setZoom(value => Math.max(.5, value - .25))}>−</button>
+    <section className="image-viewer" role="dialog" aria-modal="true" aria-label={t('imageViewer')}>
+      <header><span>{t('imageViewer')}</span><div>
+        <button type="button" aria-label={t('zoomOut')} onClick={() => setZoom(value => Math.max(.5, value - .25))}>−</button>
         <output>{Math.round(zoom * 100)}%</output>
-        <button type="button" aria-label="Увеличить" onClick={() => setZoom(value => Math.min(4, value + .25))}>＋</button>
-        <button type="button" className="image-viewer-close" aria-label="Закрыть" onClick={close}>×</button>
+        <button type="button" aria-label={t('zoomIn')} onClick={() => setZoom(value => Math.min(4, value + .25))}>＋</button>
+        <button type="button" className="image-viewer-close" aria-label={t('close')} onClick={close}>×</button>
       </div></header>
       <div className="image-viewer-canvas" onWheel={event => { if (event.deltaY) setZoom(value => Math.min(4, Math.max(.5, value + (event.deltaY < 0 ? .1 : -.1)))) }}>
-        <img src={src} alt="Увеличенное изображение вопроса" style={{ transform: `scale(${zoom})` }}/>
+        <img src={src} alt={t('enlargedImage')} style={{ transform: `scale(${zoom})` }}/>
       </div>
     </section>
   </div>, document.body)
@@ -65,8 +66,8 @@ export default function QuestionCard({ question, selected, onToggle, onDifficult
       {headerRight ?? <button type="button" className={`difficulty-toggle ${question.isDifficult ? 'active' : ''}`} onClick={onDifficulty}>{question.isDifficult ? t('unmarkDifficult') : t('markDifficult')}</button>}
     </header>
     <h2>{question.text}</h2>
-    {question.image && <button className="question-image-trigger" type="button" onClick={() => setViewer(true)} aria-label="Открыть изображение">
-      <img src={question.image} alt="Иллюстрация к вопросу" className="question-image"/><span>Нажмите, чтобы увеличить</span>
+    {question.image && <button className="question-image-trigger" type="button" onClick={() => setViewer(true)} aria-label={t('openImage')}>
+      <img src={question.image} alt={question.text} className="question-image"/><span>{t('clickToZoom')}</span>
     </button>}
     <span className={`question-type ${question.isMultiple ? 'multiple' : 'single'}`}>{question.isMultiple ? t('studyMultipleChoice') : t('studySingleChoice')}</span>
     <div className="question-options">

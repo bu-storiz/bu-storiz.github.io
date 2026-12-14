@@ -41,7 +41,7 @@ export default function TransitionAd() {
   return <div className="transition-ad-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false) }}>
     <section className="transition-ad-card" role="dialog" aria-modal="true" aria-label={t('advertisement')}>
       <header><span className="ad-label">{t('advertisement')}</span><button className="transition-ad-close" type="button" onClick={() => setOpen(false)} aria-label={t('closeSettings')}>×</button></header>
-      <a href={targetUrl} target="_blank" rel="sponsored noopener noreferrer"><img src={imageUrl} alt="Партнёр San Quiz" /></a>
+      <a href={targetUrl} target="_blank" rel="sponsored noopener noreferrer"><img src={imageUrl} alt={t('sponsorPartner')} /></a>
     </section>
   </div>
 }

@@ -96,7 +96,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     <aside className="sidebar">
       <div className="sidebar-brand-row">
         <Link className="brand" to="/">✚<span> San Quiz</span></Link>
-        <button type="button" className="sidebar-toggle" onClick={toggleSidebar} aria-label={collapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель'} title={collapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель'}><span aria-hidden="true">{collapsed ? '◧' : '◨'}</span></button>
+        <button type="button" className="sidebar-toggle" onClick={toggleSidebar} aria-label={collapsed ? t('expandSidebar') : t('collapseSidebar')} title={collapsed ? t('expandSidebar') : t('collapseSidebar')}><span aria-hidden="true">{collapsed ? '◧' : '◨'}</span></button>
       </div>
       <nav className="nav" aria-label={t('home')}>{links.map(({ path, label, icon }) =>
         <Link key={path} title={collapsed ? label : undefined} aria-label={label} to={path} className={loc.pathname === path ? 'active' : ''}>

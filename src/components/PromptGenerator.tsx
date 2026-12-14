@@ -5,13 +5,13 @@ import { useI18n } from '../lib/useI18n'
 const guideKeys = ['promptGuideStep1', 'promptGuideStep2', 'promptGuideStep3', 'promptGuideStep4', 'promptGuideStep5'] as const
 
 export default function PromptGenerator() {
-  const { t } = useI18n()
-  const [topic, setTopic] = useState('Медицина')
+  const { t, lang } = useI18n()
+  const [topic, setTopic] = useState('')
   const [count, setCount] = useState(25)
   const [sorted, setSorted] = useState(false)
   const [message, setMessage] = useState('')
   const [instructionsOpen, setInstructionsOpen] = useState(false)
-  const prompt = makePrompt(topic, count, sorted)
+  const prompt = makePrompt(topic || t('defaultPromptTopic'), count, sorted, lang)
 
   const copy = async () => {
     try {
@@ -42,7 +42,7 @@ export default function PromptGenerator() {
         </ol></div>
       </div>
     </div>
-    <label className="field">{t('theme')}<input value={topic} onChange={event => setTopic(event.target.value)} /></label>
+    <label className="field">{t('theme')}<input value={topic || t('defaultPromptTopic')} onChange={event => setTopic(event.target.value)} /></label>
     <div className="row prompt-controls">
       {[15, 25, 30, 50].map(number => <button type="button" className={'btn ' + (count === number ? 'primary' : '')} key={number} onClick={() => setCount(number)}>{number}</button>)}
       <label className="prompt-count"><span aria-hidden="true">N</span><input aria-label={t('promptQuestionCount')} type="number" min="1" max="5000" value={count} onChange={event => setCount(Math.max(1, Math.min(5000, Number(event.target.value) || 1)))} /></label>

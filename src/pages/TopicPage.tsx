@@ -177,7 +177,7 @@ export default function TopicPage() {
             <strong>{chapter.name}</strong><span>{t('questions')}: {chapterQuestions.length}</span><span>🔥 {chapterQuestions.filter(question => question.isDifficult).length}</span>
           </button>
           <div className="row chapter-actions">
-            <Link className="chapter-icon-button edit" title="Редактировать раздел" aria-label="Редактировать раздел" to={`/topic/${encodeURIComponent(topic.id)}/chapter/${encodeURIComponent(chapter.id)}/edit`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L19.7 7.8a2.1 2.1 0 0 0-3-3L4 16.5Z"/><path d="m14.8 6.7 2.9 2.9"/></svg></Link>
+            <Link className="chapter-icon-button edit" title={t('editSection')} aria-label={t('editSection')} to={`/topic/${encodeURIComponent(topic.id)}/chapter/${encodeURIComponent(chapter.id)}/edit`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L19.7 7.8a2.1 2.1 0 0 0-3-3L4 16.5Z"/><path d="m14.8 6.7 2.9 2.9"/></svg></Link>
             {!isGuest && <button type="button" className="chapter-icon-button delete" title={t('deleteTopic')} aria-label={t('deleteTopic')} onClick={() => setDeletingChapter(chapter.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></button>}
           </div>
         </article>
