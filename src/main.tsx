@@ -3,7 +3,7 @@ import { HashRouter } from 'react-router-dom'
 import App from './App'
 import { AuthProvider } from './context/AuthContext'
 import { I18nProvider } from './lib/i18n'
-import { configured } from './lib/supabase'
+import { configured, finishAuthRedirect } from './lib/supabase'
 import { applyTheme, getScale, getTheme, setScale } from './lib/theme'
 import { initialLanguage } from './lib/settings'
 import './styles/base.css'
@@ -27,6 +27,8 @@ if (root) {
     }[language]
     root.innerHTML = `<main style="max-width:680px;margin:10vh auto;padding:24px;font:16px system-ui"><h1>${copy[0]}</h1><p>${copy[1]}</p></main>`
   } else {
-    createRoot(root).render(<HashRouter future={{ v7_relativeSplatPath: true, v7_startTransition: true }}><I18nProvider><AuthProvider><App /></AuthProvider></I18nProvider></HashRouter>)
+    void finishAuthRedirect().finally(() => {
+      createRoot(root).render(<HashRouter future={{ v7_relativeSplatPath: true, v7_startTransition: true }}><I18nProvider><AuthProvider><App /></AuthProvider></I18nProvider></HashRouter>)
+    })
   }
 }

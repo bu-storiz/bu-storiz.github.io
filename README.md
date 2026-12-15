@@ -23,10 +23,25 @@ Node.js 20 или новее и npm. Для работы сайта нужен �
 2. В SQL Editor откройте `supabase/schema.sql` и замените единственное `ADMIN_EMAIL_HERE` на адрес будущего администратора в нижнем регистре.
 3. Запустите весь SQL одним выполнением. Триггер создаёт профиль при создании пользователя; регистрация с указанной почтой получает роль администратора.
 4. В Authentication → Providers включите Email и Anonymous sign-ins. Для Email задайте Site URL и разрешённые Redirect URLs для локального адреса и домена сайта.
-5. Для реальной рассылки подтверждений настройте собственный SMTP: встроенный почтовый сервер Supabase имеет строгие лимиты.
+5. Для регистрации пользователей вне команды проекта подключите [SMTP для писем подтверждения](https://supabase.com/docs/guides/auth/auth-smtp). Оставьте включённым подтверждение адреса.
 6. Скопируйте Project URL и публичный anon key в `.env.local`.
 
 Таблицы пользовательских тестов и попыток используют RLS; лимит импорта проверяется транзакционной функцией `import_topic`. Функции `admin_*` проверяют роль в профиле и фиксированный email из JWT. Роль администратора создаётся триггером по email, указанному в `admin_email()`.
+
+### Вход через Google на GitHub Pages
+
+1. В [Google Auth Platform](https://console.cloud.google.com/auth/clients) настройте приложение San Quiz и создайте OAuth-клиент типа **Web application**. Для общедоступного сайта выберите аудиторию External.
+2. В **Authorized JavaScript origins** добавьте `https://bu-storiz.github.io`. В **Authorized redirect URIs** вставьте точный Callback URL из панели Google в Supabase, для этого проекта `https://amegxsxteavhqaywesua.supabase.co/auth/v1/callback`.
+3. В Supabase → Authentication → Sign In / Providers → Google включите провайдер, вставьте Client ID и Client Secret и сохраните. Секрет хранится только у провайдера в Supabase. Не добавляйте его в репозиторий или переменные `VITE_*`.
+4. В Authentication → URL Configuration задайте Site URL `https://bu-storiz.github.io/`. Разрешите возврат на `https://bu-storiz.github.io/` и `https://bu-storiz.github.io/?auth=recovery`. Сохраните нужные локальные адреса для разработки.
+5. Проверьте вход и регистрацию в отдельном окне браузера. Сайт проверяет доступность Google при нажатии кнопки. После сохранения настроек новая сборка не нужна. [Инструкция Supabase по Google](https://supabase.com/docs/guides/auth/social-sign-in/auth-google).
+
+### Если регистрация возвращает 500
+
+Найдите событие `/signup` по времени в Supabase → Logs → Auth. Для диагностики достаточно кода и сообщения ошибки без тела запроса, токенов и личных данных.
+
+- `Error sending confirmation email` — проверьте настройки SMTP, адрес отправителя и журнал доставки у почтового провайдера.
+- `Database error saving new user` — посмотрите ошибку за ту же секунду в Logs → Postgres. Проверьте [триггер создания профиля](https://supabase.com/kb/troubleshooting/database-error-saving-new-user-RU_EwB) и ограничения таблицы `public.profiles`. Не запускайте заново весь `schema.sql` в рабочей базе.
 
 ## Импорт тестов
 
