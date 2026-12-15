@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useProfile, adminRpc } from '../lib/cloud'
 import { supabase } from '../lib/supabase'
+import { announcementFields, publishAnnouncement } from '../lib/appConfig'
 import { useI18n } from '../lib/useI18n'
 
 interface AdminUser {
@@ -36,7 +37,10 @@ export default function AdminPanel() {
   const [noticeSuccess, setNoticeSuccess] = useState(false)
   const [busy, setBusy] = useState(false)
   const [announcement, setAnnouncement] = useState('')
-  const [announcementActive, setAnnouncementActive] = useState(false)
+  const [duration, setDuration] = useState('10')
+  const [publication, setPublication] = useState<number | 'error' | null>(null)
+  const minutes = Number(duration)
+  const validDuration = Number.isInteger(minutes) && minutes >= 1 && minutes <= 2_147_483_647
   const [banReasons, setBanReasons] = useState<Record<string, string>>({})
   const [limits, setLimits] = useState<Record<string, string>>({})
 
@@ -51,11 +55,11 @@ export default function AdminPanel() {
     let active = true
     void Promise.all([
       reload(),
-      supabase?.from('announcements').select('body,active').eq('id', 1).maybeSingle().then(({ data, error }) => {
+      supabase?.from('announcements').select(announcementFields).eq('id', 1).maybeSingle().then(({ data, error }) => {
         if (error) throw error
         if (active && data) {
           setAnnouncement(typeof data.body === 'string' ? data.body : '')
-          setAnnouncementActive(data.active === true)
+          setDuration(String(data.duration_minutes))
         }
       })
     ]).catch(cause => { if (active) setNotice(errorText(cause, t('adminLoadFailed'))) })
@@ -92,6 +96,20 @@ export default function AdminPanel() {
     } catch (cause) {
       setNotice(errorText(cause, t('adminOperationFailed')))
     } finally { setBusy(false) }
+  }
+
+  const publish = async () => {
+    if (busy || !announcement.trim() || !validDuration) return
+    setBusy(true)
+    setPublication(null)
+    try {
+      await publishAnnouncement(announcement, minutes)
+      setPublication(minutes)
+    } catch {
+      setPublication('error')
+    } finally {
+      setBusy(false)
+    }
   }
 
   if (profile?.role !== 'admin' || !user) return <section className="card"><h1>{t('accessDenied')}</h1></section>
@@ -135,7 +153,33 @@ export default function AdminPanel() {
       })}{filteredUsers.length === 0 && <div className="admin-empty">{t('noFilteredUsers')}</div>}</div>
     </article>
 
-    <article className="card admin-announcement"><div className="admin-section-heading"><div><h2>{t('announcement')}</h2><p className="muted">{t('announcementDescription')}</p></div></div><textarea maxLength={500} value={announcement} onChange={event => setAnnouncement(event.target.value)} placeholder={t('announcementText')}/><div className="admin-announcement-actions"><label><input type="checkbox" checked={announcementActive} onChange={event => setAnnouncementActive(event.target.checked)} /> {t('show')}</label><button className="btn primary" disabled={busy} onClick={() => void runAction(() => adminRpc('admin_announcement', { p_body: announcement, p_active: announcementActive }))}>{t('save')}</button><button className="btn" disabled={busy || !announcement.trim()} onClick={() => void runAction(async () => { await adminRpc('admin_announcement', { p_body: announcement, p_active: true }); setAnnouncementActive(true) }, t('announcementShown'))}>{t('announceTenMinutes')}</button></div></article>
+    <form className="card admin-announcement" onSubmit={event => { event.preventDefault(); void publish() }}>
+      <div className="admin-section-heading"><div>
+        <h2>{t('announcement')}</h2>
+        <p className="muted">{t('announcementDescription')}</p>
+      </div></div>
+      <textarea maxLength={500} value={announcement} disabled={busy} required
+        onChange={event => { setAnnouncement(event.target.value); setPublication(null) }}
+        aria-label={t('announcementText')} placeholder={t('announcementText')} />
+      <div className="admin-announcement-actions">
+        <label>
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>
+          </svg>
+          {t('announcementDuration')}
+          <input type="number" inputMode="numeric" required min={1} step={1} max={2147483647}
+            value={duration} disabled={busy} aria-invalid={!validDuration}
+            onChange={event => { setDuration(event.target.value); setPublication(null) }} />
+        </label>
+        <button type="submit" className="btn primary" disabled={busy || !announcement.trim() || !validDuration}>
+          {t('announce')}
+        </button>
+      </div>
+      {!validDuration && <p className="alert error" role="alert">{t('announcementDurationError')}</p>}
+      {publication && <p role="status" className={publication === 'error' ? 'alert error' : 'alert success'}>
+        {publication === 'error' ? t('adminOperationFailed') : t('announcementShown', { minutes: publication })}
+      </p>}
+    </form>
 
     <article className="card admin-reports"><div className="admin-section-heading"><div><h2>{t('reports')}</h2><p className="muted">{openReports} {t('requireAttention')}</p></div><button className="btn" disabled={busy} onClick={() => void runAction(() => adminRpc('admin_clear_resolved_reports'))}>{t('clearResolved')}</button></div>{reports.length === 0 ? <div className="admin-empty">{t('noReports')}</div> : <div className="admin-report-list">{reports.map(report => <article className={`admin-report ${report.resolved ? 'is-resolved' : ''}`} key={report.id}><div><strong>{report.topic_name ?? t('theme')} · {report.question_text ?? t('questionText')}</strong><p>{report.message}</p><small>{report.reporter ?? t('guests')} · {new Date(report.created_at).toLocaleString(lang)} · {report.id}</small></div><div className="admin-report-actions"><button className="btn" disabled={busy} onClick={() => void runAction(async () => { const { error } = await supabase?.from('reports').update({ resolved: !report.resolved }).eq('id', report.id) ?? { error: null }; if (error) throw error })}>{report.resolved ? t('returnToWork') : t('markResolved')}</button><button className="btn danger" disabled={busy} onClick={() => void runAction(() => adminRpc('admin_delete_report', { p_id: report.id }))}>{t('deleteTopic')}</button></div></article>)}</div>}</article>
   </div>

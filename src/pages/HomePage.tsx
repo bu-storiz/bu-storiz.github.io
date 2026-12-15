@@ -27,7 +27,7 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
-  const [announcementClosed, setAnnouncementClosed] = useState(false)
+  const [hiddenAnnouncement, setHiddenAnnouncement] = useState(() => readSetting<string>('announcement-hidden', ''))
   const [now, setNow] = useState(() => Date.now())
   const [sharingTopicId, setSharingTopicId] = useState('')
   const [shareUrl, setShareUrl] = useState('')
@@ -35,9 +35,9 @@ export default function HomePage() {
   const [shareBusy, setShareBusy] = useState(false)
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), announcement?.active ? 10_000 : 60_000)
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
     return () => window.clearInterval(timer)
-  }, [announcement])
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -85,8 +85,7 @@ export default function HomePage() {
   const modeKey = (mode: QuizMode) => ({
     learning: 'modeLearning', exam: 'modeExam', difficult: 'modeDifficult', mistakes: 'modeMistakes'
   } as const)[mode]
-  const announcementAge = announcement ? now - Date.parse(announcement.updated_at) : Number.POSITIVE_INFINITY
-  const announcementVisible = Boolean(announcement?.active && announcement.body.trim() && announcementAge >= 0 && announcementAge < 10 * 60 * 1000 && !announcementClosed && readSetting<string>('announcement-hidden', '') !== announcement.updated_at)
+  const announcementVisible = Boolean(announcement?.body.trim() && hiddenAnnouncement !== announcement.updated_at)
   const guestExpiry = profile?.created_at ? Date.parse(profile.created_at) + 7 * 24 * 60 * 60 * 1000 : Number.NaN
   const guestTimeLeft = Number.isFinite(guestExpiry)
     ? { days: Math.floor(Math.max(0, guestExpiry - now) / (24 * 60 * 60 * 1000)), hours: Math.floor(Math.max(0, guestExpiry - now) % (24 * 60 * 60 * 1000) / (60 * 60 * 1000)) }
@@ -136,10 +135,10 @@ export default function HomePage() {
       <p className="guest-home-footnote">{t('guestHomeUpgrade')}</p>
     </section>}
     {announcementVisible && announcement &&
-      <section className="developer-announcement" aria-label={t('developerAnnouncement')}>
+      <section key={announcement.updated_at} className="developer-announcement" aria-label={t('developerAnnouncement')}>
         <div className="developer-announcement-mark" aria-hidden="true">✦</div>
         <div className="developer-announcement-copy"><span>{t('developerAnnouncement')}</span><p>{announcement.body}</p></div>
-        <button className="developer-announcement-close" type="button" aria-label={t('hide')} onClick={() => { writeSetting('announcement-hidden', announcement.updated_at); setAnnouncementClosed(true) }}>×</button>
+        <button className="developer-announcement-close" type="button" aria-label={t('hide')} onClick={() => { writeSetting('announcement-hidden', announcement.updated_at); setHiddenAnnouncement(announcement.updated_at) }}>×</button>
       </section>}
     {!announcementVisible && <p className="muted">{t('intro')}</p>}
     {error && <div className="alert error" role="alert"><p>{error}</p><button className="btn" onClick={() => setRefreshKey(value => value + 1)}>{t('reload')}</button></div>}

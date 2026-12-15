@@ -1,6 +1,6 @@
 create table public.profiles (id uuid primary key references auth.users on delete cascade,email text,nickname text not null default '',role text not null default 'user' check(role in ('user','vip','admin')),is_guest boolean not null default false,banned boolean not null default false,ban_reason text,ads_disabled boolean not null default false,max_topics int check(max_topics is null or max_topics>=0),created_at timestamptz not null default now());
 create unique index profiles_single_admin on public.profiles(role) where role='admin';
-create table public.announcements(id int primary key default 1 check(id=1),body text not null default '',active boolean not null default false,updated_at timestamptz not null default now()); insert into public.announcements(id) values(1);
+create table public.announcements(id int primary key default 1 check(id=1),body text not null default '',active boolean not null default false,duration_minutes integer not null default 10 check (duration_minutes > 0),updated_at timestamptz not null default now()); insert into public.announcements(id) values(1);
 create table public.app_config(id int primary key default 1 check(id=1),force_reload_at timestamptz); insert into public.app_config(id) values(1);
 create table public.reports(id uuid primary key default gen_random_uuid(),created_at timestamptz not null default now(),user_id uuid not null default auth.uid(),reporter text,topic_name text,question_id text,question_text text,message text not null check(char_length(message) between 1 and 1000),resolved boolean not null default false);
 create table public.topics(id text primary key,owner_id uuid not null default auth.uid() references auth.users on delete cascade,name text not null,chapter_count int not null default 0,question_count int not null default 0,created_at bigint not null);
@@ -35,7 +35,25 @@ create or replace function public.admin_set_ads(p_uid uuid,p_disabled boolean) r
 create or replace function public.admin_set_limit(p_uid uuid,p_limit int) returns void language plpgsql security definer set search_path=public as $$ begin perform public.admin_guard(); if p_limit<0 then raise exception 'invalid_limit'; end if; update public.profiles set max_topics=p_limit where id=p_uid and role<>'admin' and not is_guest; end $$;
 create or replace function public.admin_set_vip(p_uid uuid,p_enabled boolean,p_limit int default 100) returns void language plpgsql security definer set search_path=public as $$ begin perform public.admin_guard(); if p_limit<1 then raise exception 'invalid_limit'; end if; update public.profiles set role=case when p_enabled then 'vip' else 'user' end,ads_disabled=p_enabled,max_topics=case when p_enabled then p_limit else 10 end where id=p_uid and role<>'admin' and not is_guest; end $$;
 create or replace function public.admin_ban(p_uid uuid,p_banned boolean,p_reason text default null) returns void language plpgsql security definer set search_path=public as $$ begin perform public.admin_guard(); update public.profiles set banned=p_banned,ban_reason=case when p_banned then left(coalesce(p_reason,''),500) else null end where id=p_uid and (role<>'admin' or id=auth.uid()); end $$;
-create or replace function public.admin_announcement(p_body text,p_active boolean) returns void language plpgsql security definer set search_path=public as $$ begin perform public.admin_guard(); update public.announcements set body=left(coalesce(p_body,''),500),active=p_active,updated_at=now() where id=1; end $$;
+create or replace function public.admin_announcement(p_body text,p_active boolean) returns void language plpgsql security definer set search_path=public as $$ begin perform public.admin_guard(); update public.announcements set body=left(coalesce(p_body,''),500),active=p_active,duration_minutes=10,updated_at=now() where id=1; end $$;
+create or replace function public.publish_announcement(p_body text, p_duration_minutes integer)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  published public.announcements%rowtype;
+begin
+  perform public.admin_guard();
+  if p_duration_minutes is null or p_duration_minutes < 1
+     or p_body is null or p_body !~ '[^[:space:]]' or char_length(p_body) > 500 then
+    raise exception 'invalid_announcement' using errcode = '22023';
+  end if;
+  update public.announcements
+    set body = btrim(p_body), active = true, updated_at = clock_timestamp(),
+        duration_minutes = p_duration_minutes
+    where id = 1 returning * into strict published;
+  return to_jsonb(published);
+end $$;
+revoke all on function public.publish_announcement(text, integer) from public, anon;
+grant execute on function public.publish_announcement(text, integer) to authenticated;
 create or replace function public.admin_force_reload() returns void language plpgsql security definer set search_path=public as $$ begin perform public.admin_guard(); update public.app_config set force_reload_at=now() where id=1; end $$;
 create or replace function public.admin_delete_report(p_id uuid) returns void language plpgsql security definer set search_path=public as $$ begin perform public.admin_guard(); delete from public.reports where id=p_id; end $$;
 create or replace function public.admin_clear_resolved_reports() returns void language plpgsql security definer set search_path=public as $$ begin perform public.admin_guard(); delete from public.reports where resolved; end $$;

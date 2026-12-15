@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { readSetting, writeSetting } from './settings'
 import { supabase } from './supabase'
 
@@ -6,6 +6,7 @@ export interface Announcement {
   body: string
   active: boolean
   updated_at: string
+  duration_minutes: number
 }
 
 interface Config { force_reload_at: string | null }
@@ -17,17 +18,31 @@ const listeners = new Set<() => void>()
 
 const notify = (): void => listeners.forEach(listener => listener())
 
+export const announcementFields = 'body,active,updated_at,duration_minutes'
+
+function setAnnouncement(next: Announcement | null) {
+  if (JSON.stringify(next) === JSON.stringify(announcement)) return
+  announcement = next
+  notify()
+}
+
+export async function publishAnnouncement(body: string, minutes: number) {
+  if (!supabase) throw new Error('Supabase unavailable')
+  const { data, error } = await supabase.rpc('publish_announcement', {
+    p_body: body.trim(), p_duration_minutes: minutes
+  })
+  if (error) throw error
+  setAnnouncement(data as Announcement)
+}
+
 async function refreshAnnouncement(): Promise<void> {
   if (!supabase || refreshingAnnouncement) return
   refreshingAnnouncement = true
   try {
-    const { data, error } = await supabase.from('announcements').select('body,active,updated_at').eq('id', 1).maybeSingle()
-    if (error) return
-    const next = data as Announcement | null
-    if (JSON.stringify(next) !== JSON.stringify(announcement)) {
-      announcement = next
-      notify()
-    }
+    const previous = announcement
+    const { data, error } = await supabase.from('announcements').select(announcementFields).eq('id', 1).maybeSingle()
+    // A publication may have finished while this older read was in flight.
+    if (!error && previous === announcement) setAnnouncement(data as Announcement | null)
   } catch {
     // Keep the most recently loaded announcement when the connection is temporarily unavailable.
   } finally {
@@ -102,5 +117,29 @@ function subscribe(listener: () => void) {
 const getSnapshot = () => announcement
 
 export function useAppConfig() {
-  return { announcement: useSyncExternalStore(subscribe, getSnapshot, getSnapshot) }
+  const current = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  const [, updateClock] = useState(0)
+  const expiresAt = current?.active
+    ? Date.parse(current.updated_at) + current.duration_minutes * 60_000 : 0
+
+  const visible = expiresAt > Date.now()
+
+  useEffect(() => {
+    if (!visible) return
+    let timer: number | undefined
+    const schedule = () => {
+      window.clearTimeout(timer)
+      const remaining = expiresAt - Date.now()
+      if (remaining <= 0) updateClock(Date.now())
+      else timer = window.setTimeout(schedule, Math.min(remaining, 2_147_483_647))
+    }
+    schedule()
+    document.addEventListener('visibilitychange', schedule)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }, [expiresAt, visible])
+
+  return { announcement: visible ? current : null }
 }
