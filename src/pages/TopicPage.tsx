@@ -13,7 +13,7 @@ import { getStudyProgress } from '../lib/studyProgress'
 import { encodeQuizSettings, readAttemptQuizSettings, readQuizSettings, writeQuizSettings, type QuizSettings, type QuizSettingsKind } from '../lib/quizSettings'
 import { formatElapsed } from '../lib/quizResults'
 import { supabase } from '../lib/supabase'
-import { isRecord } from '../lib/safe'
+import { isRecord, shuffle } from '../lib/safe'
 import type { QuizMode, Topic } from '../types/quiz'
 import type { ru } from '../lib/locales/ru'
 
@@ -210,7 +210,11 @@ export default function TopicPage() {
   const startExam = () => {
     if (!topic) return
     const query = encodeQuizSettings(examSettings)
-    navigate(`/quiz/${encodeURIComponent(topic.id)}/all/exam?${query}`)
+    // Only pass the selected IDs. Question text and images stay out of history.
+    const examIds = examSettings.shuffle
+      ? shuffle(questions).slice(0, examSettings.questionCount).map(question => question.id)
+      : undefined
+    navigate(`/quiz/${encodeURIComponent(topic.id)}/all/exam?${query}`, { state: { examIds } })
   }
 
   if (loading) return <EmptyState>{t('loadingTopic')}</EmptyState>

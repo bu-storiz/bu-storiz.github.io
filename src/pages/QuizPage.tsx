@@ -4,7 +4,7 @@ import EmptyState from '../components/EmptyState'
 import QuestionCard from '../components/QuestionCard'
 import ProgressBar from '../components/ProgressBar'
 import { getAttempt, pickQuestionIds, saveAnswer, startAttempt } from '../db/progress'
-import { getTopicQuestions, setQuestionDifficult } from '../db/topics'
+import { getQuestionsByIds, getTopicQuestionIndex, getTopicQuestions, setQuestionDifficult } from '../db/topics'
 import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/useI18n'
 import { currentLanguage } from '../lib/settings'
@@ -12,7 +12,7 @@ import { friendly } from '../lib/dbErrors'
 import { decodeQuizSettings, readAttemptQuizSettings, writeAttemptQuizSettings, type QuizSettings, type QuizSettingsKind } from '../lib/quizSettings'
 import { evaluateAnswer, formatElapsed, type AnswerOutcome } from '../lib/quizResults'
 import { mapOriginalSelectionToDisplay, shuffleQuestionOptions } from '../lib/shuffle'
-import { isRecord, sameIndexSet } from '../lib/safe'
+import { isRecord, sameIndexSet, shuffle } from '../lib/safe'
 import type { Attempt, Question, QuizMode } from '../types/quiz'
 import type { ru } from '../lib/locales/ru'
 
@@ -38,7 +38,7 @@ function toOriginalSelection(displaySelection: number[], displayToOriginal: numb
 
 export default function QuizPage() {
   const { topicId, chapterId, mode: routeMode, attemptId } = useParams()
-  const { search } = useLocation()
+  const { search, state } = useLocation()
   const navigate = useNavigate()
   const { t } = useI18n()
   const modeFromRoute: QuizMode = isQuizMode(routeMode) ? routeMode : 'learning'
@@ -58,6 +58,8 @@ export default function QuizPage() {
 
   useEffect(() => {
     let active = true
+    const controller = new AbortController()
+    const { signal } = controller
     setReady(false)
     setLoadError('')
     setLoadErrorKey(null)
@@ -69,18 +71,14 @@ export default function QuizPage() {
     const prepare = async () => {
       try {
         if (attemptId) {
-          const saved = await getAttempt(attemptId)
+          const saved = await getAttempt(attemptId, signal)
+          if (!active) return
           if (!saved) throw new Error('attempt_not_found')
           if (saved.status === 'finished') {
             navigate(`/result/${saved.id}`, { replace: true })
             return
           }
-          const all = await getTopicQuestions(saved.topic_id, saved.chapter_id)
-          const byId = new Map(all.map(question => [question.id, question]))
-          const ordered = saved.question_ids.flatMap(id => {
-            const question = byId.get(id)
-            return question ? [question] : []
-          })
+          const ordered = await getQuestionsByIds(saved.topic_id, saved.question_ids, signal)
           const kind: QuizSettingsKind = saved.mode === 'exam' ? 'exam' : 'practice'
           const savedSettings = readAttemptQuizSettings(saved.id, kind)
           if (active) {
@@ -99,24 +97,36 @@ export default function QuizPage() {
         if (!topicId || !isQuizMode(routeMode)) throw new Error('question_missing')
         const kind: QuizSettingsKind = routeMode === 'exam' ? 'exam' : 'practice'
         const launchSettings = decodeQuizSettings(search, kind)
-        let candidates = await getTopicQuestions(topicId, chapterId === 'all' ? null : chapterId)
-
-        if (routeMode === 'difficult') {
-          candidates = candidates.filter(question => question.isDifficult)
-        } else if (routeMode === 'mistakes') {
-          const { data, error } = await supabase!.rpc('my_mistake_ids')
-          if (error) throw error
-          const rows: unknown = data
-          const mistakeIds = new Set<string>()
-          if (Array.isArray(rows)) {
-            for (const row of rows as unknown[]) {
-              if (isRecord(row) && typeof row.question_id === 'string') mistakeIds.add(row.question_id)
-            }
+        const { questionCount, shuffle: randomize } = launchSettings
+        const chapter = chapterId === 'all' ? null : chapterId
+        let picked: Question[]
+        if (routeMode === 'exam' && !chapter && randomize) {
+          // A direct link has no selection from the topic page. Use the lightweight
+          // index in that case, or if questions were removed on another device.
+          const ids: unknown = state?.examIds
+          const selectionIds = Array.isArray(ids) && ids.length <= questionCount && ids.every(id => typeof id === 'string') ? ids : []
+          picked = await getQuestionsByIds(topicId, selectionIds, signal)
+          if (!picked.length || picked.length !== selectionIds.length) {
+            const index = await getTopicQuestionIndex(topicId, signal)
+            const selection = shuffle(index).slice(0, questionCount).map(row => row.id)
+            picked = await getQuestionsByIds(topicId, selection, signal)
           }
-          candidates = candidates.filter(question => mistakeIds.has(question.id))
+        } else {
+          const [candidates, mistakes] = await Promise.all([
+            getTopicQuestions(topicId, chapter, {
+              signal, markedOnly: routeMode === 'difficult',
+              limit: randomize || routeMode === 'mistakes' ? undefined : questionCount
+            }),
+            routeMode === 'mistakes' ? supabase!.rpc('my_mistake_ids').abortSignal(signal) : null
+          ])
+          if (mistakes?.error) throw mistakes.error
+          const rows: unknown = mistakes?.data
+          const mistakeIds = new Set(Array.isArray(rows) ? rows.flatMap(row =>
+            isRecord(row) && typeof row.question_id === 'string' ? [row.question_id] : []) : [])
+          const eligible = mistakes ? candidates.filter(question => mistakeIds.has(question.id)) : candidates
+          picked = pickQuestionIds(eligible, 'learning', questionCount, randomize)
         }
-
-        const picked = pickQuestionIds(candidates, 'learning', launchSettings.questionCount, launchSettings.shuffle)
+        if (!active) return
         if (picked.length === 0) {
           if (active) {
             setQuestions([])
@@ -145,8 +155,8 @@ export default function QuizPage() {
     }
 
     void prepare()
-    return () => { active = false }
-  }, [activeKey, attemptId, chapterId, navigate, routeMode, search, topicId])
+    return () => { active = false; controller.abort() }
+  }, [activeKey, attemptId, chapterId, navigate, routeMode, search, state, topicId])
 
   useEffect(() => {
     if (!attempt || attempt.mode !== 'exam') return

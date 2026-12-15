@@ -3,7 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import EmptyState from '../components/EmptyState'
 import QuestionCard from '../components/QuestionCard'
 import { getAttempt } from '../db/progress'
-import { getTopic, getTopicQuestions, setQuestionDifficult } from '../db/topics'
+import { getTopic, getQuestionsByIds, setQuestionDifficult } from '../db/topics'
 import { useI18n } from '../lib/useI18n'
 import { currentLanguage } from '../lib/settings'
 import { friendly } from '../lib/dbErrors'
@@ -31,11 +31,14 @@ export default function ResultPage() {
     let active = true
     setLoadError('')
     if (!attemptId) { setLoadError(t('attemptNotFound')); return () => { active = false } }
+    const controller = new AbortController()
+    const { signal } = controller
     const load = async () => {
       try {
-        const saved = routeAttempt?.id === attemptId ? routeAttempt : await getAttempt(attemptId)
+        const saved = routeAttempt?.id === attemptId ? routeAttempt : await getAttempt(attemptId, signal)
+        if (!active) return
         if (!saved) throw new Error(t('attemptNotFound'))
-        const [allQuestions, topicRow] = await Promise.all([getTopicQuestions(saved.topic_id, saved.chapter_id), getTopic(saved.topic_id)])
+        const [allQuestions, topicRow] = await Promise.all([getQuestionsByIds(saved.topic_id, saved.question_ids, signal), getTopic(saved.topic_id, signal)])
         if (active) {
           setAttempt(saved)
           setQuestions(allQuestions)
@@ -46,7 +49,7 @@ export default function ResultPage() {
       }
     }
     void load()
-    return () => { active = false }
+    return () => { active = false; controller.abort() }
   }, [attemptId, routeAttempt, t])
 
   const summary = useMemo(() => attempt ? summarizeAttempt(attempt, questions) : null, [attempt, questions])

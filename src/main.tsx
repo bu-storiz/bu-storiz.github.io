@@ -14,7 +14,6 @@ import './styles/liquid-glass.css'
 
 applyTheme(getTheme())
 setScale(getScale())
-if ('caches' in window) void caches.keys().then(keys => keys.forEach(key => void caches.delete(key)))
 
 const root = document.getElementById('root')
 if (root) {

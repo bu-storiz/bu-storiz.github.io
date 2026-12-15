@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import UsageBar from '../components/UsageBar'
-import { getTopics } from '../db/topics'
+import { countTopics } from '../db/topics'
 import { useProfile } from '../lib/cloud'
 import { useI18n } from '../lib/useI18n'
 import { useAccess } from '../lib/access'
@@ -12,7 +12,7 @@ import { currentLanguage } from '../lib/settings'
 
 export default function ProfilePage() {
   const { t } = useI18n()
-  const { user, signOut } = useAuth()
+  const { user, signOut, refreshProfile } = useAuth()
   const profile = useProfile()
   const access = useAccess()
   const [topicCount, setTopicCount] = useState(0)
@@ -23,8 +23,8 @@ export default function ProfilePage() {
 
   useEffect(() => {
     let active = true
-    void getTopics().then(topics => {
-      if (active) setTopicCount(topics.length)
+    void countTopics().then(count => {
+      if (active) setTopicCount(count)
     }).catch(cause => {
       if (active) setError(friendly(cause, currentLanguage()))
     })
@@ -37,6 +37,7 @@ export default function ProfilePage() {
     setMessage('')
     try {
       await rpc<void>('update_my_nickname', { p_nickname: nickname.trim() })
+      refreshProfile()
       setMessage(t('nicknameSaved'))
     } catch (cause) {
       setError(friendly(cause, currentLanguage()))

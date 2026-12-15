@@ -1,11 +1,18 @@
-import{newId,safeName}from'../lib/safe';import{notifyChange}from'../lib/useLive';import{rpc,selectAll}from'./api';import type{NormalizedTopic,Topic,Question}from'../types/quiz';import{supabase}from'../lib/supabase'
+import{newId,safeName}from'../lib/safe';import{notifyChange}from'../lib/useLive';import{rpc}from'./api';import type{NormalizedTopic,Topic,Question}from'../types/quiz';import{supabase}from'../lib/supabase'
 export async function saveNormalizedTopic(topic:NormalizedTopic):Promise<string>{const tid=newId();const chapters=topic.quizChapters.map((c,i)=>({id:`${tid}:c${i}`,name:safeName(c.name),ord:i,question_count:c.questions.length}));const questions=topic.quizChapters.flatMap((c,ci)=>c.questions.map((q,qi)=>({id:`${tid}:${q.id}`,chapter_id:`${tid}:c${ci}`,source_id:q.id,ord:qi,body:q.text,image:q.image??null,options:q.options,is_multiple:q.isMultiple,is_difficult:q.isDifficult})));await rpc('import_topic',{p_topic:{id:tid,name:safeName(topic.name),created_at:Date.now()},p_chapters:chapters,p_questions:questions});notifyChange();return tid}
-export async function getTopics(): Promise<Topic[]> {
-  return selectAll<Topic>('topics', 'created_at')
+export async function getTopics(signal?: AbortSignal): Promise<Topic[]> {
+  if (!supabase) return []
+  return collect(({ from, to, count }) => {
+    const query = supabase!.from('topics').select('*', { count }).order('created_at').order('id').range(from, to)
+    return signal ? query.abortSignal(signal) : query
+  })
 }
 
 export async function countTopics() {
-  return (await getTopics()).length
+  if (!supabase) return 0
+  const { count, error } = await supabase.from('topics').select('id', { count: 'exact', head: true })
+  if (error) throw error
+  return count ?? 0
 }
 
 export async function getTopic(id: string, signal?: AbortSignal): Promise<Topic | null> {
@@ -77,15 +84,21 @@ interface QuestionRow {
   image?: string | null
 }
 
-function orderedQuestions(topicId: string, { from, to, count }: PageRange, study: boolean, chapterId?: string) {
+const questionFields = 'id,body,options,is_multiple,is_difficult,chapter_id,source_id,ord,image'
+
+function orderedQuestions(topicId: string, { from, to, count }: PageRange, study: boolean, chapterId?: string, markedOnly = false) {
   const questions = supabase!.from('questions')
   const query = study
     ? questions.select('id,body,options,is_multiple,is_difficult,chapters(ord)', { count })
-    : questions.select('id,body,options,is_multiple,is_difficult,chapters(ord),chapter_id,source_id,ord,image', { count })
+    : chapterId
+      ? questions.select(questionFields, { count })
+      : questions.select(`${questionFields},chapters(ord)`, { count })
   query.eq('topic_id', topicId)
+  if (markedOnly) query.eq('is_difficult', true)
+  // A single chapter already has a fixed position, so it needs no join.
   if (chapterId) query.eq('chapter_id', chapterId)
-  // Sort before slicing, with deterministic tie-breakers for edited chapters and questions.
-  return query.order('chapters(ord)').order('chapter_id').order('ord').order('id').range(from, to)
+  else query.order('chapters(ord)').order('chapter_id')
+  return query.order('ord').order('id').range(from, to)
 }
 
 function toQuestion(row: QuestionRow): Question {
@@ -96,12 +109,53 @@ function toQuestion(row: QuestionRow): Question {
   }
 }
 
-export async function getTopicQuestions(topicId: string, chapterId?: string | null): Promise<Question[]> {
+export async function getTopicQuestions(
+  topicId: string, chapterId?: string | null,
+  { signal, markedOnly, limit = Infinity }: { signal?: AbortSignal; markedOnly?: boolean; limit?: number } = {}
+): Promise<Question[]> {
   const questions: Question[] = []
-  for await (const { rows } of pages<QuestionRow>(range => orderedQuestions(topicId, range, false, chapterId ?? undefined))) {
+  const request: PageRequest<QuestionRow> = range => {
+    const query = orderedQuestions(topicId, { ...range, to: Math.min(range.to, limit - 1) }, false, chapterId ?? undefined, markedOnly)
+    return signal ? query.abortSignal(signal) : query
+  }
+  for await (const { rows } of pages(request)) {
     questions.push(...rows.map(toQuestion))
+    if (questions.length >= limit) break
   }
   return questions
+}
+
+// PostgREST puts IN filters in the URL. Keep batches small and fetch at most two
+// at a time, even when resuming an exam with hundreds of embedded images.
+export async function getQuestionsByIds(topicId: string, ids: string[], signal: AbortSignal): Promise<Question[]> {
+  const batches: string[][] = []
+  let batch: string[] = []
+  let length = 0
+  for (const id of new Set(ids)) {
+    const size = encodeURIComponent(id).length + 5
+    if (size + length > 5000 && batch.length) {
+      batches.push(batch)
+      batch = []
+      length = 0
+    }
+    batch.push(id)
+    length += size
+  }
+  if (batch.length) batches.push(batch)
+
+  const byId = new Map<string, Question>()
+  async function loadBatch() {
+    while (!signal.aborted) {
+      const next = batches.shift()
+      if (!next) return
+      const rows = await collect<QuestionRow>(({ from, to, count }) =>
+        supabase!.from('questions').select(questionFields, { count })
+          .eq('topic_id', topicId).in('id', next).order('id').range(from, to).abortSignal(signal))
+      for (const row of rows) byId.set(row.id, toQuestion(row))
+    }
+  }
+  await Promise.all([loadBatch(), loadBatch()])
+  return ids.flatMap(id => byId.get(id) ?? [])
 }
 
 export async function* studyPages(topicId: string, signal: AbortSignal) {

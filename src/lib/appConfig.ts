@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { readSetting, writeSetting } from './settings'
 import { supabase } from './supabase'
 
@@ -13,9 +13,7 @@ interface Config { force_reload_at: string | null }
 let announcement: Announcement | null = null
 let refreshingAnnouncement = false
 let refreshingConfig = false
-let announcementTimer: number | undefined
-let configTimer: number | undefined
-let listeners = new Set<() => void>()
+const listeners = new Set<() => void>()
 
 const notify = (): void => listeners.forEach(listener => listener())
 
@@ -59,34 +57,50 @@ async function refreshConfig(): Promise<void> {
   }
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  if (listeners.size === 1 && supabase) {
-    void refreshAnnouncement()
-    void refreshConfig()
-    announcementTimer = window.setInterval(() => void refreshAnnouncement(), 30_000)
-    configTimer = window.setInterval(() => void refreshConfig(), 300_000)
-    document.addEventListener('visibilitychange', onVisibilityChange)
-  }
+// Keep the last check across route changes, but never poll a hidden tab.
+function visiblePoll(refresh: () => Promise<void>, interval: number) {
+  let due = 0
   return () => {
-    listeners.delete(listener)
-    if (listeners.size === 0) {
-      if (announcementTimer !== undefined) window.clearInterval(announcementTimer)
-      if (configTimer !== undefined) window.clearInterval(configTimer)
-      document.removeEventListener('visibilitychange', onVisibilityChange)
+    let timer: number | undefined
+    const schedule = () => {
+      window.clearTimeout(timer)
+      if (document.hidden) return
+      const now = Date.now()
+      if (now >= due) {
+        due = now + interval
+        void refresh()
+      }
+      timer = window.setTimeout(schedule, due - now)
+    }
+    document.addEventListener('visibilitychange', schedule)
+    schedule()
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', schedule)
     }
   }
 }
 
-function onVisibilityChange(): void {
-  if (document.visibilityState === 'visible') {
-    void refreshAnnouncement()
-    void refreshConfig()
+const pollAnnouncements = visiblePoll(refreshAnnouncement, 30_000)
+const pollConfig = visiblePoll(refreshConfig, 300_000)
+
+export function useReloadCheck(enabled: boolean) {
+  useEffect(() => {
+    if (enabled && supabase) return pollConfig()
+  }, [enabled])
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  const stop = pollAnnouncements()
+  return () => {
+    listeners.delete(listener)
+    stop()
   }
 }
 
-const getSnapshot = (): Announcement | null => announcement
+const getSnapshot = () => announcement
 
-export function useAppConfig(): { announcement: Announcement | null } {
+export function useAppConfig() {
   return { announcement: useSyncExternalStore(subscribe, getSnapshot, getSnapshot) }
 }

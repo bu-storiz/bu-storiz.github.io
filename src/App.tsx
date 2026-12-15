@@ -5,12 +5,22 @@ import Layout from './components/Layout'
 import AccessGate from './components/AccessGate'
 import { useI18n } from './lib/useI18n'
 import { useProfile } from './lib/cloud'
-import { useAppConfig } from './lib/appConfig'
+import { useReloadCheck } from './lib/appConfig'
 import { supabase } from './lib/supabase'
 import { safeName } from './lib/safe'
 import { readSetting, writeSetting } from './lib/settings'
 
 window.addEventListener('vite:preloadError', (event: Event) => {
+  // One retry for stale chunk URLs after a deploy. Don't loop when offline.
+  if (!navigator.onLine) return
+  try {
+    const key = 'med-quiz:last-preload-retry'
+    const now = Date.now()
+    if (now - Number(sessionStorage.getItem(key)) < 60_000) return
+    sessionStorage.setItem(key, String(now))
+  } catch {
+    return
+  }
   event.preventDefault()
   window.location.reload()
 })
@@ -61,7 +71,7 @@ export default function App() {
   const location=useLocation()
   const navigate=useNavigate()
   const profile=useProfile()
-  useAppConfig()
+  useReloadCheck(Boolean(user) && !passwordRecovery)
   useEffect(()=>{
     if(!user||loading)return
     const savedToken=readSetting<string>('pending-share-token','')
@@ -77,7 +87,7 @@ export default function App() {
   if(passwordRecovery && user)return <Suspense fallback={<div className="card">{t('loadingPage')}</div>}><LoginPage recoveryMode/></Suspense>
   if(user && profile?.banned)return <div className="app-shell"><div className="card"><h1>{t('accountBlocked')}</h1><p>{safeName(profile.ban_reason,t('noBanReason'))}</p><button className="btn" onClick={()=>void signOut()}>{t('signOut')}</button></div></div>
   if(!user)return <GuestApp/>
-  return <Layout><AccessGate><Suspense fallback={<div className="card">{t('loadingPage')}</div>}><Routes>
+  return <Layout key={user.id}><AccessGate><Suspense fallback={<div className="card">{t('loadingPage')}</div>}><Routes>
     <Route path="/" element={<HomePage/>}/>
     <Route path="/import" element={<ImportPage/>}/>
     <Route path="/login" element={<Navigate to="/" replace/>}/>

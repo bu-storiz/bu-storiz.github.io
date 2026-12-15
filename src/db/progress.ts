@@ -4,5 +4,24 @@ export async function startAttempt(topicId:string,questions:Question[],mode:Quiz
 export async function saveAnswer(attempt:Attempt,q:Question,selected:number[]):Promise<Attempt>{const correct=isAnswerCorrect(q,selected);const answers={...attempt.answers,[q.id]:{selected,correct}};const next={...attempt,answers,total:Object.keys(answers).length,correct:Object.values(answers).filter(a=>a.correct).length};await rpc<void>('save_answer',{p_attempt:attempt.id,p_question:q.id,p_selected:selected,p_correct:correct,p_answered_at:Date.now()});return next}
 
 import { rpc } from './api'
-export async function getAttempt(id:string):Promise<Attempt|null>{const{data,error}=await supabase?.from('attempts').select('*').eq('id',id).maybeSingle()??{data:null,error:null};if(error)throw error;return data as Attempt|null}
-export async function getUnfinishedAttempts():Promise<Attempt[]>{const{data,error}=await supabase?.from('attempts').select('*').eq('status','in_progress').order('started_at',{ascending:false}).limit(3)??{data:null,error:null};if(error)throw error;return(data??[]) as Attempt[]}
+export async function getAttempt(id: string, signal?: AbortSignal): Promise<Attempt | null> {
+  if (!supabase) return null
+  const query = supabase.from('attempts').select('*').eq('id', id)
+  if (signal) query.abortSignal(signal)
+  const { data, error } = await query.maybeSingle()
+  if (error) throw error
+  return data as Attempt | null
+}
+
+export type UnfinishedAttempt = Pick<Attempt, 'id' | 'topic_id' | 'chapter_id' | 'mode' | 'started_at' | 'current_index' | 'question_ids'>
+
+export async function getUnfinishedAttempts(signal?: AbortSignal): Promise<UnfinishedAttempt[]> {
+  if (!supabase) return []
+  const query = supabase.from('attempts')
+    .select('id,topic_id,chapter_id,mode,started_at,current_index,question_ids')
+    .eq('status', 'in_progress').order('started_at', { ascending: false }).limit(3)
+  if (signal) query.abortSignal(signal)
+  const { data, error } = await query
+  if (error) throw error
+  return data ?? []
+}

@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import EmptyState from '../components/EmptyState'
-import { getUnfinishedAttempts } from '../db/progress'
+import { getUnfinishedAttempts, type UnfinishedAttempt } from '../db/progress'
 import { getTopics } from '../db/topics'
 import { friendly } from '../lib/dbErrors'
 import { useAppConfig } from '../lib/appConfig'
 import { useI18n } from '../lib/useI18n'
 import { currentLanguage, readSetting, writeSetting } from '../lib/settings'
-import type { Attempt, QuizMode, Topic } from '../types/quiz'
+import type { QuizMode, Topic } from '../types/quiz'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { createTopicShare } from '../db/topicShares'
@@ -21,7 +21,7 @@ export default function HomePage() {
   const profile = useProfile()
   const { announcement } = useAppConfig()
   const [topics, setTopics] = useState<Topic[]>([])
-  const [attempts, setAttempts] = useState<Attempt[]>([])
+  const [attempts, setAttempts] = useState<UnfinishedAttempt[]>([])
   const [chapterNames, setChapterNames] = useState<Record<string, string>>({})
   const [showAll, setShowAll] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -35,45 +35,47 @@ export default function HomePage() {
   const [shareBusy, setShareBusy] = useState(false)
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 10_000)
+    const timer = window.setInterval(() => setNow(Date.now()), announcement?.active ? 10_000 : 60_000)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [announcement])
 
   useEffect(() => {
-    let active = true
+    const controller = new AbortController()
+    const { signal } = controller
     setLoading(true)
     setError('')
-    void Promise.all([getTopics(), getUnfinishedAttempts()])
+    void Promise.all([getTopics(signal), getUnfinishedAttempts(signal)])
       .then(async ([topicRows, attemptRows]) => {
+        if (signal.aborted) return
+        setTopics(topicRows)
+        setAttempts(attemptRows)
+        setChapterNames({})
+        setLoading(false)
         const chapterIds = [...new Set(attemptRows.flatMap(attempt => attempt.chapter_id ? [attempt.chapter_id] : []))]
-        let chapterMap: Record<string, string> = {}
         if (supabase && chapterIds.length > 0) {
           const { data, error: chaptersError } = await supabase
             .from('chapters')
             .select('id,topic_id,name')
             .in('id', chapterIds)
-          if (chaptersError) throw chaptersError
+            .abortSignal(signal)
+          if (signal.aborted || chaptersError) return
           const rows = (data ?? []) as ChapterNameRow[]
-          chapterMap = Object.fromEntries(rows.map(row => [`${row.topic_id}:${row.id}`, row.name]))
+          setChapterNames(Object.fromEntries(rows.map(row => [`${row.topic_id}:${row.id}`, row.name])))
         }
-        if (!active) return
-        setTopics(topicRows)
-        setAttempts(attemptRows.slice(0, 3))
-        setChapterNames(chapterMap)
       })
       .catch(cause => {
-        if (active) setError(friendly(cause, currentLanguage()))
+        if (!signal.aborted) setError(friendly(cause, currentLanguage()))
       })
       .finally(() => {
-        if (active) setLoading(false)
+        if (!signal.aborted) setLoading(false)
       })
-    return () => { active = false }
+    return () => controller.abort()
   }, [refreshKey])
 
   const visibleTopics = showAll ? topics : topics.slice(0, 5)
+  const formatter = useMemo(() => new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }), [lang])
   const elapsed = (startedAt: number): string => {
     const minutes = Math.max(0, Math.floor((Date.now() - startedAt) / 60000))
-    const formatter = new Intl.RelativeTimeFormat(lang === 'ru' ? 'ru' : lang === 'ro' ? 'ro' : 'en', { numeric: 'auto' })
     if (minutes < 1) return formatter.format(0, 'minute')
     if (minutes < 60) return formatter.format(-minutes, 'minute')
     const hours = Math.floor(minutes / 60)
