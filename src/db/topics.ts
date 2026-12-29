@@ -67,7 +67,7 @@ export function getChapters(topicId: string, signal?: AbortSignal): Promise<Chap
 export function getTopicQuestionIndex(topicId: string, signal?: AbortSignal): Promise<QuestionIndexRow[]> {
   return collect(({ from, to, count }) => {
     const query = supabase!.from('questions').select('id,chapter_id,is_difficult', { count })
-      .eq('topic_id', topicId).order('id').range(from, to)
+      .eq('topic_id', topicId).order('chapter_id').order('ord').order('id').range(from, to)
     return signal ? query.abortSignal(signal) : query
   })
 }

@@ -4,7 +4,8 @@ import EmptyState from '../components/EmptyState'
 import QuestionCard from '../components/QuestionCard'
 import ProgressBar from '../components/ProgressBar'
 import { getAttempt, pickQuestionIds, saveAnswer, startAttempt } from '../db/progress'
-import { getQuestionsByIds, getTopicQuestionIndex, getTopicQuestions, setQuestionDifficult } from '../db/topics'
+import { getQuestionsByIds, getTopicQuestions, setQuestionDifficult } from '../db/topics'
+import { loadExamQuestions } from '../db/exam'
 import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/useI18n'
 import { currentLanguage } from '../lib/settings'
@@ -12,7 +13,7 @@ import { friendly } from '../lib/dbErrors'
 import { decodeQuizSettings, readAttemptQuizSettings, writeAttemptQuizSettings, type QuizSettings, type QuizSettingsKind } from '../lib/quizSettings'
 import { evaluateAnswer, formatElapsed, type AnswerOutcome } from '../lib/quizResults'
 import { mapOriginalSelectionToDisplay, shuffleQuestionOptions } from '../lib/shuffle'
-import { isRecord, sameIndexSet, shuffle } from '../lib/safe'
+import { isRecord, sameIndexSet } from '../lib/safe'
 import type { Attempt, Question, QuizMode } from '../types/quiz'
 import type { ru } from '../lib/locales/ru'
 
@@ -100,17 +101,8 @@ export default function QuizPage() {
         const { questionCount, shuffle: randomize } = launchSettings
         const chapter = chapterId === 'all' ? null : chapterId
         let picked: Question[]
-        if (routeMode === 'exam' && !chapter && randomize) {
-          // A direct link has no selection from the topic page. Use the lightweight
-          // index in that case, or if questions were removed on another device.
-          const ids: unknown = state?.examIds
-          const selectionIds = Array.isArray(ids) && ids.length <= questionCount && ids.every(id => typeof id === 'string') ? ids : []
-          picked = await getQuestionsByIds(topicId, selectionIds, signal)
-          if (!picked.length || picked.length !== selectionIds.length) {
-            const index = await getTopicQuestionIndex(topicId, signal)
-            const selection = shuffle(index).slice(0, questionCount).map(row => row.id)
-            picked = await getQuestionsByIds(topicId, selection, signal)
-          }
+        if (routeMode === 'exam' && !chapter) {
+          picked = await loadExamQuestions(topicId, launchSettings, search, state?.examIds, signal)
         } else {
           const [candidates, mistakes] = await Promise.all([
             getTopicQuestions(topicId, chapter, {
@@ -210,7 +202,10 @@ export default function QuizPage() {
   if (loadErrorKey) return <EmptyState>{t(loadErrorKey)}</EmptyState>
   if (loadError) return <EmptyState>{loadError}</EmptyState>
   if (!ready || !settings) return <EmptyState>{t('loadingQuestions')}</EmptyState>
-  if (!attempt || questions.length === 0) return <EmptyState>{t('noModeQuestions')}</EmptyState>
+  if (!attempt || questions.length === 0) return <EmptyState>
+    {t('noModeQuestions')}
+    {topicId && <p><Link to={`/topic/${encodeURIComponent(topicId)}`}>← {t('backToTopic')}</Link></p>}
+  </EmptyState>
   if (!question || !shuffled) return <EmptyState>{t('questionMissing')}</EmptyState>
 
   const remainingMs = isExam ? Math.max(0, attempt.started_at + settings.timeLimitMinutes * 60_000 - now) : 0

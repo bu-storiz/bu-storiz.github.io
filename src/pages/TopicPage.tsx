@@ -10,10 +10,12 @@ import { useI18n } from '../lib/useI18n'
 import { friendly } from '../lib/dbErrors'
 import { currentLanguage } from '../lib/settings'
 import { getStudyProgress } from '../lib/studyProgress'
-import { encodeQuizSettings, readAttemptQuizSettings, readQuizSettings, writeQuizSettings, type QuizSettings, type QuizSettingsKind } from '../lib/quizSettings'
+import { encodeQuizSettings, readAttemptQuizSettings, readQuizSettings, writeQuizSettings, type QuizSettings } from '../lib/quizSettings'
 import { formatElapsed } from '../lib/quizResults'
 import { supabase } from '../lib/supabase'
-import { isRecord, shuffle } from '../lib/safe'
+import { isRecord } from '../lib/safe'
+import ExamLauncher from '../components/ExamLauncher'
+import QuizSettingsFields from '../components/QuizSettingsFields'
 import type { QuizMode, Topic } from '../types/quiz'
 import type { ru } from '../lib/locales/ru'
 
@@ -26,25 +28,6 @@ const modeOptions: Array<{ mode: QuizMode; title: TranslationKey; description: T
   { mode: 'difficult', title: 'markedQuestions', description: 'markedQuestionsDescription' },
   { mode: 'mistakes', title: 'modeMistakes', description: 'modeMistakesDescription' }
 ]
-
-function QuizSettingsFields({ kind, value, onChange, questionMax, t, disabled = false }: {
-  kind: QuizSettingsKind
-  value: QuizSettings
-  onChange: (next: QuizSettings) => void
-  questionMax: number
-  t: (key: TranslationKey, values?: Record<string, string | number>) => string
-  disabled?: boolean
-}) {
-  const update = (part: Partial<QuizSettings>) => onChange({ ...value, ...part })
-  const visibleQuestionCount = Math.min(value.questionCount, Math.max(questionMax, 1))
-  return <div className="quiz-settings-fields">
-    <label className="field quiz-count-setting">{t('quizQuestionCount')}<input disabled={disabled} type="number" min={1} max={Math.max(questionMax, 1)} value={visibleQuestionCount} onChange={event => update({ questionCount: Math.max(1, Math.min(questionMax || 1000, Number(event.target.value) || 1)) })}/></label>
-    {kind === 'exam' && <label className="field quiz-count-setting">{t('timeLimit')}<input disabled={disabled} type="number" min={1} max={240} value={value.timeLimitMinutes} onChange={event => update({ timeLimitMinutes: Math.max(1, Math.min(240, Number(event.target.value) || 1)) })}/></label>}
-    <label className="quiz-preference"><span><strong>{t('shuffleQuestions')}</strong><small>{t('shuffleQuizzesHint')}</small></span><input disabled={disabled} type="checkbox" checked={value.shuffle} onChange={event => update({ shuffle: event.target.checked })}/></label>
-    {kind === 'practice' && <label className="quiz-preference"><span><strong>{t('timerEnabled')}</strong><small>{t('timerEnabledHint')}</small></span><input disabled={disabled} type="checkbox" checked={value.timerEnabled} onChange={event => update({ timerEnabled: event.target.checked })}/></label>}
-    <label className="quiz-preference"><span><strong>{t('instantCheck')}</strong><small>{t('instantCheckHint')}</small></span><input disabled={disabled} type="checkbox" checked={value.instantCheck} onChange={event => update({ instantCheck: event.target.checked })}/></label>
-  </div>
-}
 
 function PracticeModeDialog({ chapterName, questionCount, markedCount, mistakesCount, settings, onSettings, onClose, onStart, t }: {
   chapterName: string
@@ -113,7 +96,7 @@ async function getLastAttempts(id: string, signal: AbortSignal) {
         for (const row of data ?? []) {
           const chapterId = typeof row.chapter_id === 'string' ? row.chapter_id : ''
           if (!chapterId || latestByChapter[chapterId]) continue
-          const kind: QuizSettingsKind = row.mode === 'exam' ? 'exam' : 'practice'
+          const kind = row.mode === 'exam' ? 'exam' : 'practice'
           const attemptSettings = readAttemptQuizSettings(String(row.id), kind)
           latestByChapter[chapterId] = {
             correct: Number(row.correct ?? 0),
@@ -143,8 +126,6 @@ export default function TopicPage() {
   const [error, setError] = useState('')
   const [selectedChapter, setSelectedChapter] = useState<Chapter | null>(null)
   const [practiceSettings, setPracticeSettings] = useState(() => readQuizSettings('practice'))
-  const [examSettings, setExamSettings] = useState(() => readQuizSettings('exam'))
-  const [examExpanded, setExamExpanded] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deletingChapter, setDeletingChapter] = useState('')
   const [chapterMessage, setChapterMessage] = useState('')
@@ -195,27 +176,12 @@ export default function TopicPage() {
   }, [questions, mistakeIds])
   const selectedStats = selectedChapter && byChapter.get(selectedChapter.id)
 
-  const updateSettings = (kind: QuizSettingsKind, settings: QuizSettings) => {
-    if (kind === 'practice') setPracticeSettings(settings)
-    else setExamSettings(settings)
-    writeQuizSettings(kind, settings)
-  }
-
   const startQuiz = (mode: QuizMode) => {
     if (!topic || !selectedChapter) return
     const query = encodeQuizSettings(practiceSettings)
     navigate(`/quiz/${encodeURIComponent(topic.id)}/${encodeURIComponent(selectedChapter.id)}/${mode}?${query}`)
   }
 
-  const startExam = () => {
-    if (!topic) return
-    const query = encodeQuizSettings(examSettings)
-    // Only pass the selected IDs. Question text and images stay out of history.
-    const examIds = examSettings.shuffle
-      ? shuffle(questions).slice(0, examSettings.questionCount).map(question => question.id)
-      : undefined
-    navigate(`/quiz/${encodeURIComponent(topic.id)}/all/exam?${query}`, { state: { examIds } })
-  }
 
   if (loading) return <EmptyState>{t('loadingTopic')}</EmptyState>
   if (error) return <EmptyState>{error}</EmptyState>
@@ -267,12 +233,7 @@ export default function TopicPage() {
       })}</div>}
     </section>
 
-    <section className="exam-launch-card card">
-      <div className="exam-launch-copy"><span className="exam-launch-icon" aria-hidden="true">◷</span><div><p className="guest-home-eyebrow">{t('examModeTitle')}</p><h2>{t('examModeDescription')}</h2><p className="muted">{Math.min(examSettings.questionCount, questions.length)} {t('questions').toLowerCase()} · {examSettings.timeLimitMinutes} {t('minutesUnit')}</p></div></div>
-      <button className="quiz-settings-disclosure" type="button" aria-expanded={examExpanded} onClick={() => setExamExpanded(value => !value)}><span>{t('examSettingsTitle')}</span><span className={examExpanded ? 'quiz-settings-chevron expanded' : 'quiz-settings-chevron'} aria-hidden="true">⌄</span></button>
-      <div className={`quiz-settings-panel ${examExpanded ? 'expanded' : ''}`} aria-hidden={!examExpanded}><div className="quiz-settings-panel-inner"><QuizSettingsFields kind="exam" value={examSettings} onChange={settings => updateSettings('exam', settings)} questionMax={questions.length} t={t} disabled={!examExpanded}/></div></div>
-      <button className="btn primary exam-start-button" type="button" disabled={questions.length === 0} onClick={startExam}>{t('examModeTitle')} →</button>
-    </section>
+    <ExamLauncher key={topic.id} topicId={topic.id} chapters={chapters} counts={byChapter} questions={questions} />
 
     {!isGuest && <button className="btn danger delete-topic-button" type="button" onClick={() => setConfirmDelete(true)}>{t('deleteTopic')}</button>}
     {selectedChapter && <PracticeModeDialog
@@ -281,7 +242,7 @@ export default function TopicPage() {
       markedCount={selectedStats?.marked ?? 0}
       mistakesCount={selectedStats?.mistakes ?? 0}
       settings={practiceSettings}
-      onSettings={settings => updateSettings('practice', settings)}
+      onSettings={settings => { setPracticeSettings(settings); writeQuizSettings('practice', settings) }}
       onClose={() => setSelectedChapter(null)}
       onStart={startQuiz}
       t={t}
