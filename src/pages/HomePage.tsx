@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import EmptyState from '../components/EmptyState'
+import StudyDashboard from '../components/StudyDashboard'
 import { getUnfinishedAttempts, type UnfinishedAttempt } from '../db/progress'
 import { getTopics } from '../db/topics'
 import { friendly } from '../lib/dbErrors'
@@ -143,6 +144,7 @@ export default function HomePage() {
     {!announcementVisible && <p className="muted">{t('intro')}</p>}
     {error && <div className="alert error" role="alert"><p>{error}</p><button className="btn" onClick={() => setRefreshKey(value => value + 1)}>{t('reload')}</button></div>}
     {loading ? <EmptyState>{t('loading')}</EmptyState> : <>
+      {user && topics.length > 0 && <StudyDashboard key={user.id} owner={user.id} topics={topics} now={now} />}
       <section className="home-topics">
         <div className="home-section-heading"><h2>{t('myTopics')}</h2><span className="pill">{topics.length}</span></div>
         {topics.length === 0 ? <EmptyState>{t('noTopicsDescription')}</EmptyState> :

@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 
 let listeners: Array<() => void> = []
+let revision = 0
+export const dataRevision = () => revision
 
 export const notifyChange = (): void => {
+  revision++
   listeners.slice().forEach(listener => listener())
 }
 

@@ -40,6 +40,7 @@ function toOriginalSelection(displaySelection: number[], displayToOriginal: numb
 export default function QuizPage() {
   const { topicId, chapterId, mode: routeMode, attemptId } = useParams()
   const { search, state } = useLocation()
+  const study = new URLSearchParams(search).get('study')
   const navigate = useNavigate()
   const { t } = useI18n()
   const modeFromRoute: QuizMode = isQuizMode(routeMode) ? routeMode : 'learning'
@@ -101,7 +102,15 @@ export default function QuizPage() {
         const { questionCount, shuffle: randomize } = launchSettings
         const chapter = chapterId === 'all' ? null : chapterId
         let picked: Question[]
-        if (routeMode === 'exam' && !chapter) {
+        if (routeMode === 'learning' && !chapter && study) {
+          const ids: unknown = state?.studyIds
+          if (!Array.isArray(ids) || !ids.length || ids.length !== questionCount ||
+            !ids.every(id => typeof id === 'string') || new Set(ids).size !== ids.length) {
+            navigate('/', { replace: true })
+            return
+          }
+          picked = await getQuestionsByIds(topicId, ids, signal)
+        } else if (routeMode === 'exam' && !chapter) {
           picked = await loadExamQuestions(topicId, launchSettings, search, state?.examIds, signal)
         } else {
           const [candidates, mistakes] = await Promise.all([
@@ -148,7 +157,7 @@ export default function QuizPage() {
 
     void prepare()
     return () => { active = false; controller.abort() }
-  }, [activeKey, attemptId, chapterId, navigate, routeMode, search, state, topicId])
+  }, [activeKey, attemptId, chapterId, navigate, routeMode, search, state, study, topicId])
 
   useEffect(() => {
     if (!attempt || attempt.mode !== 'exam') return
@@ -184,14 +193,14 @@ export default function QuizPage() {
       const { error } = await supabase!.from('attempts').update({ status: 'finished', finished_at: finishedAt }).eq('id', sourceAttempt.id)
       if (error) throw error
       setAttempt(completed)
-      navigate(`/result/${sourceAttempt.id}`, { state: { attempt: completed } })
+      navigate(`/result/${sourceAttempt.id}`, { replace: Boolean(study), state: { attempt: completed } })
     } catch (cause) {
       finishedRef.current = false
       setSaveError(friendly(cause, currentLanguage()))
     } finally {
       setBusy(false)
     }
-  }, [attempt, navigate, question, saveSelection, selected, settings, shuffled])
+  }, [attempt, navigate, question, saveSelection, selected, settings, shuffled, study])
 
   useEffect(() => {
     if (!attempt || !settings || attempt.mode !== 'exam' || attempt.status !== 'in_progress') return
@@ -271,7 +280,9 @@ export default function QuizPage() {
   }
 
   return <main className="quiz-session">
-    <div className="quiz-session-topline"><Link to={`/topic/${encodeURIComponent(attempt.topic_id)}`}>← {t('back')}</Link><span className="pill">{t(modeKeys[attemptMode])}</span></div>
+    <div className="quiz-session-topline"><Link to={study ? '/' : `/topic/${encodeURIComponent(attempt.topic_id)}`}>← {t('back')}</Link>
+      <span className="pill">{t(study === 'review' ? 'studyReview' : study === 'plan' ? 'studyPlan' : modeKeys[attemptMode])}</span>
+    </div>
     <h1>{t('questionOf', { current: currentIndex + 1, total: questions.length })}</h1>
     <ProgressBar value={(currentIndex + 1) / questions.length * 100} current={currentIndex} total={questions.length} onSeek={index => void moveTo(index)} label={t('quizProgress')}/>
     <QuestionCard

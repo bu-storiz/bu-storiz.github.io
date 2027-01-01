@@ -50,7 +50,7 @@ async function* pages<T>(request: PageRequest<T>, firstSize = pageSize) {
   } while (total === null || from < total)
 }
 
-async function collect<T>(request: PageRequest<T>): Promise<T[]> {
+export async function collect<T>(request: PageRequest<T>): Promise<T[]> {
   const result: T[] = []
   for await (const page of pages(request)) result.push(...page.rows)
   return result
@@ -127,7 +127,7 @@ export async function getTopicQuestions(
 
 // PostgREST puts IN filters in the URL. Keep batches small and fetch at most two
 // at a time, even when resuming an exam with hundreds of embedded images.
-export async function getQuestionsByIds(topicId: string, ids: string[], signal: AbortSignal): Promise<Question[]> {
+export function questionIdBatches(ids: string[]) {
   const batches: string[][] = []
   let batch: string[] = []
   let length = 0
@@ -142,7 +142,11 @@ export async function getQuestionsByIds(topicId: string, ids: string[], signal: 
     length += size
   }
   if (batch.length) batches.push(batch)
+  return batches
+}
 
+export async function getQuestionsByIds(topicId: string, ids: string[], signal: AbortSignal): Promise<Question[]> {
+  const batches = questionIdBatches(ids)
   const byId = new Map<string, Question>()
   async function loadBatch() {
     while (!signal.aborted) {
