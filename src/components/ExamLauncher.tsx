@@ -1,3 +1,4 @@
+import { Icon } from './Icon'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { QuestionIndexRow } from '../db/topics'
@@ -85,7 +86,7 @@ export default function ExamLauncher({ topicId, chapters, counts, questions }: P
       if (custom) setPickerOpened(true)
       setExpanded(value => !value)
     }}>
-      <span>{t('examSettingsTitle')}</span><span className={expanded ? 'quiz-settings-chevron expanded' : 'quiz-settings-chevron'} aria-hidden="true">⌄</span>
+      <span>{t('examSettingsTitle')}</span><span className={expanded ? 'quiz-settings-chevron expanded' : 'quiz-settings-chevron'} aria-hidden="true"><Icon name="down" /></span>
     </button>
     <div id="exam-options" className={`quiz-settings-panel ${expanded ? 'expanded' : ''}`} aria-hidden={!expanded}>
       <div className="quiz-settings-panel-inner">

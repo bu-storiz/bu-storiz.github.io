@@ -1,3 +1,4 @@
+import { BrandMark, Icon } from '../components/Icon'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -146,7 +147,7 @@ export default function LoginPage({ recoveryMode = false }: { recoveryMode?: boo
   }
 
   if (confirmation) return <section className="card auth-card auth-confirmation">
-    <span className="auth-mark" aria-hidden="true">✉</span>
+    <span className="auth-mark" aria-hidden="true"><Icon name="mail" /></span>
     <h1>{t('emailCheckTitle')}</h1>
     <p role="status">{message}</p>
     {confirmation === 'unconfirmed'
@@ -161,7 +162,7 @@ export default function LoginPage({ recoveryMode = false }: { recoveryMode?: boo
 
   return <section className="card auth-card">
     <Link className="auth-back" to="/">← {t('back')}</Link>
-    <span className="auth-mark" aria-hidden="true">{mode === 'update-password' ? '🔒' : '✚'}</span>
+    <span className="auth-mark" aria-hidden="true">{mode === 'update-password' ? <Icon name="lock" /> : <BrandMark/>}</span>
     <h1>{title}</h1>
     <p className="muted">{description}</p>
     {(mode === 'login' || mode === 'register') && <>

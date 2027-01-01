@@ -1,3 +1,4 @@
+import { BrandMark, Icon } from '../components/Icon'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
@@ -63,7 +64,7 @@ export default function WelcomePage() {
 
   return <main className="welcome-page">
     <header className="welcome-header">
-      <Link className="brand" to="/">✚ San Quiz</Link>
+      <Link className="brand" to="/"><BrandMark/>San Quiz</Link>
       <div className="welcome-languages" role="group" aria-label={t('language')}>
         {(['ru', 'ro', 'en'] as const).map(language => <button key={language} type="button" className={lang === language ? 'active' : ''} aria-pressed={lang === language} onClick={() => set(language)}>{language.toUpperCase()}</button>)}
       </div>
@@ -81,14 +82,14 @@ export default function WelcomePage() {
         {error && <p className="alert error" role="alert">{error}</p>}
       </div>
       <div className="welcome-visual" aria-hidden="true">
-        <div className="welcome-orb orb-one"/><div className="welcome-orb orb-two"/>
-        <div className="welcome-preview-card"><div className="welcome-preview-top"><span>San Quiz</span><span>{String(previewIndex + 1).padStart(2, '0')} / 20</span></div><div className="welcome-preview-content" key={previewIndex}><strong>{previewQuestions[previewIndex]}</strong>{previewAnswers[previewIndex]?.map((answer, index) => <i className={index === correctPreviewAnswer ? 'correct' : ''} key={answer}>{answer}</i>)}</div><div className="welcome-preview-progress"><span style={{ width: `${25 + previewIndex * 27}%` }}/></div></div>
+        <div className="glass-ribbon"/>
+        <div className="welcome-preview-card"><div className="welcome-preview-top"><span><BrandMark/>San Quiz</span><span>{String(previewIndex + 1).padStart(2, '0')} / 03</span></div><div className="welcome-preview-content" key={previewIndex}><strong>{previewQuestions[previewIndex]}</strong>{previewAnswers[previewIndex]?.map((answer, index) => <i className={index === correctPreviewAnswer ? 'correct' : ''} key={answer}><span>{index === correctPreviewAnswer ? <Icon name="check" /> : String.fromCharCode(65 + index)}</span>{answer}</i>)}</div><div className="welcome-preview-progress"><span style={{ width: `${(previewIndex + 1) * 100 / previewQuestions.length}%` }}/></div></div>
       </div>
     </section>
     <section className="welcome-features" aria-label={t('welcomeFeatures')}>
-      <article><span>✦</span><strong>{t('welcomeFeatureLearn')}</strong><p>{t('welcomeFeatureLearnText')}</p></article>
-      <article><span>◷</span><strong>{t('welcomeFeatureProgress')}</strong><p>{t('welcomeFeatureProgressText')}</p></article>
-      <article><span>⌕</span><strong>{t('welcomeFeatureReview')}</strong><p>{t('welcomeFeatureReviewText')}</p></article>
+      <article><span><Icon name="cards" /></span><strong>{t('welcomeFeatureLearn')}</strong><p>{t('welcomeFeatureLearnText')}</p></article>
+      <article><span><Icon name="stats" /></span><strong>{t('welcomeFeatureProgress')}</strong><p>{t('welcomeFeatureProgressText')}</p></article>
+      <article><span><Icon name="bookmark" /></span><strong>{t('welcomeFeatureReview')}</strong><p>{t('welcomeFeatureReviewText')}</p></article>
     </section>
     <footer className="welcome-footer">San Tech. 2027</footer>
     {shareToken && createPortal(<div className="share-modal-overlay welcome-share-overlay" role="presentation">

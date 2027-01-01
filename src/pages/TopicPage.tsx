@@ -1,3 +1,4 @@
+import { Icon } from '../components/Icon'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -66,11 +67,11 @@ function PracticeModeDialog({ chapterName, questionCount, markedCount, mistakesC
         const availableCount = option.mode === 'difficult' ? markedCount : option.mode === 'mistakes' ? mistakesCount : questionCount
         const unavailable = availableCount === 0
         return <button className={`card quiz-mode-option ${unavailable ? 'is-unavailable' : ''}`} key={option.mode} type="button" disabled={unavailable} aria-disabled={unavailable} onClick={() => onStart(option.mode)}>
-          <strong>{t(option.title)}</strong><span>{t(option.description)}</span><small>{t('questions')}: {availableCount}</small><i aria-hidden="true">{unavailable ? '—' : '→'}</i>
+          <span className="mode-symbol"><Icon name={option.mode === 'learning' ? 'book' : option.mode === 'mistakes' ? 'reset' : 'bookmark'} /></span><strong>{t(option.title)}</strong><span>{t(option.description)}</span><small>{t('questions')}: {availableCount}</small><i aria-hidden="true">{unavailable ? '—' : '→'}</i>
         </button>
       })}</div>
       <button className="quiz-settings-disclosure" type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
-        <span>{t('quizSettings')}</span><span className={expanded ? 'quiz-settings-chevron expanded' : 'quiz-settings-chevron'} aria-hidden="true">⌄</span>
+        <span>{t('quizSettings')}</span><span className={expanded ? 'quiz-settings-chevron expanded' : 'quiz-settings-chevron'} aria-hidden="true"><Icon name="down" /></span>
       </button>
       <div className={`quiz-settings-panel ${expanded ? 'expanded' : ''}`} aria-hidden={!expanded}>
         <div className="quiz-settings-panel-inner"><QuizSettingsFields kind="practice" value={settings} onChange={onSettings} questionMax={questionCount} t={t} disabled={!expanded}/></div>
@@ -201,7 +202,7 @@ export default function TopicPage() {
   return <>
     <Link to="/">← {t('toTopics')}</Link>
     <header className="topic-page-heading"><div><h1>{topic.name}</h1><p>{t('topicSummary', { chapters: chapters.length, questions: questions.length })}<span className="topic-mark-count" aria-label={t('difficultCount', { n: difficultCount })}><BookmarkIcon active/>{difficultCount}</span></p></div></header>
-    <Link className="study-entry card" to={`/study/${encodeURIComponent(topic.id)}`}><span className="study-entry-icon" aria-hidden="true">▤</span><span className="study-entry-copy"><strong>{t('studyDocument')}</strong><small>{t('studyProgress', { studied: studyCount, total: questions.length })}</small></span><span className="study-entry-arrow" aria-hidden="true">→</span></Link>
+    <Link className="study-entry card" to={`/study/${encodeURIComponent(topic.id)}`}><span className="study-entry-icon" aria-hidden="true"><Icon name="cards" /></span><span className="study-entry-copy"><strong>{t('studyDocument')}</strong><small>{t('studyProgress', { studied: studyCount, total: questions.length })}</small></span><span className="study-entry-arrow" aria-hidden="true">→</span></Link>
 
     <section className="topic-quiz-list" aria-labelledby="topic-quiz-list-title">
       <div className="home-section-heading"><h2 id="topic-quiz-list-title">{t('chooseChapter')}</h2><span className="pill">{chapters.length}</span></div>

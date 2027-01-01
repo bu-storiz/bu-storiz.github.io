@@ -1,3 +1,4 @@
+import { Icon } from './Icon'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Question } from '../types/quiz'
@@ -66,7 +67,7 @@ export default function QuestionCard({ question, selected, onToggle, onDifficult
       <span className="question-number">ID {question.sourceId ?? question.order ?? '—'}</span>
       {headerRight ?? <button type="button" className={`difficulty-toggle ${question.isDifficult ? 'active' : ''}`} aria-pressed={question.isDifficult} onClick={onDifficulty}><BookmarkIcon active={question.isDifficult}/><span>{question.isDifficult ? t('unmarkDifficult') : t('markDifficult')}</span></button>}
     </header>
-    <h2>{question.text}</h2>
+    <h2 key={question.id}>{question.text}</h2>
     {question.image && <button className="question-image-trigger" type="button" onClick={() => setViewer(true)} aria-label={t('openImage')}>
       <img src={question.image} alt={question.text} className="question-image"/><span>{t('clickToZoom')}</span>
     </button>}
@@ -74,7 +75,7 @@ export default function QuestionCard({ question, selected, onToggle, onDifficult
     <div className="question-options">
       {question.options.map((option, index) => {
         const state = checked ? option.isCorrect ? selected.includes(index) ? 'answer-correct' : 'answer-missed' : selected.includes(index) ? 'answer-wrong' : '' : ''
-        return <button type="button" className={`question-option ${selected.includes(index) ? 'selected' : ''} ${state}`} key={`${question.id}-${index}`} onClick={() => onToggle(index)}>{option.text}</button>
+        return <button type="button" className={`question-option ${selected.includes(index) ? 'selected' : ''} ${state}`} key={`${question.id}-${index}`} aria-pressed={selected.includes(index)} onClick={() => onToggle(index)}><span className="answer-index" aria-hidden="true">{state ? <Icon name={state === 'answer-wrong' ? 'close' : 'check'}/> : index < 26 ? String.fromCharCode(65 + index) : index + 1}</span><span>{option.text}</span></button>
       })}
     </div>
     {(showCheckButton && !checked || footer) && <div className="question-card-controls">

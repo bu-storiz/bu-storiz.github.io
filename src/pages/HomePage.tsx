@@ -1,3 +1,4 @@
+import { Icon } from '../components/Icon'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import EmptyState from '../components/EmptyState'
@@ -127,17 +128,17 @@ export default function HomePage() {
   return <>
     <h1>{t('welcome')}</h1>
     {user?.is_anonymous && <section className="card guest-home-notice" aria-labelledby="guest-home-title">
-      <div className="guest-home-heading"><span className="guest-home-icon" aria-hidden="true">✦</span><div><p className="guest-home-eyebrow">{t('guestMode')}</p><h2 id="guest-home-title">{t('guestHomeTitle')}</h2></div></div>
+      <div className="guest-home-heading"><span className="guest-home-icon" aria-hidden="true"><Icon name="pulse" /></span><div><p className="guest-home-eyebrow">{t('guestMode')}</p><h2 id="guest-home-title">{t('guestHomeTitle')}</h2></div></div>
       <ul className="guest-home-points">
-        <li><span className="guest-point-icon" aria-hidden="true">◈</span><span>{t('guestHomeLimit')}</span></li>
-        <li><span className="guest-point-icon" aria-hidden="true">◉</span><span>{t('guestHomeAds')}</span></li>
-        <li><span className="guest-point-icon" aria-hidden="true">◷</span><span className={guestTimeLeft ? 'guest-expiry-countdown' : undefined}>{guestTimeLeft ? t('guestExpiryCountdown', guestTimeLeft) : t('guestHomeExpiry')}</span></li>
+        <li><span className="guest-point-icon" aria-hidden="true"><Icon name="cards" /></span><span>{t('guestHomeLimit')}</span></li>
+        <li><span className="guest-point-icon" aria-hidden="true"><Icon name="display" /></span><span>{t('guestHomeAds')}</span></li>
+        <li><span className="guest-point-icon" aria-hidden="true"><Icon name="clock" /></span><span className={guestTimeLeft ? 'guest-expiry-countdown' : undefined}>{guestTimeLeft ? t('guestExpiryCountdown', guestTimeLeft) : t('guestHomeExpiry')}</span></li>
       </ul>
       <p className="guest-home-footnote">{t('guestHomeUpgrade')}</p>
     </section>}
     {announcementVisible && announcement &&
       <section key={announcement.updated_at} className="developer-announcement" aria-label={t('developerAnnouncement')}>
-        <div className="developer-announcement-mark" aria-hidden="true">✦</div>
+        <div className="developer-announcement-mark" aria-hidden="true"><Icon name="pulse" /></div>
         <div className="developer-announcement-copy"><span>{t('developerAnnouncement')}</span><p>{announcement.body}</p></div>
         <button className="developer-announcement-close" type="button" aria-label={t('hide')} onClick={() => { writeSetting('announcement-hidden', announcement.updated_at); setHiddenAnnouncement(announcement.updated_at) }}>×</button>
       </section>}
@@ -149,8 +150,8 @@ export default function HomePage() {
         <div className="home-section-heading"><h2>{t('myTopics')}</h2><span className="pill">{topics.length}</span></div>
         {topics.length === 0 ? <EmptyState>{t('noTopicsDescription')}</EmptyState> :
           <div className="home-topic-grid">{visibleTopics.map(topic => <article className="card row topic-card" key={topic.id}>
-            <div className="home-topic-copy"><h3>{topic.name}</h3><small className="muted">{t('sectionCount', { n: topic.chapter_count })} · {t('questionCount', { n: topic.question_count })}</small></div>
-            <div className="home-topic-actions"><button className="btn" type="button" disabled={shareBusy} onClick={() => void shareTopic(topic.id)}>{shareBusy && sharingTopicId === topic.id ? t('loading') : t('shareTopic')}</button><Link className="btn primary" to={`/topic/${encodeURIComponent(topic.id)}`}>{t('open')}</Link></div>
+            <span className="home-topic-symbol"><Icon name="folder" /></span><div className="home-topic-copy"><h3>{topic.name}</h3><small className="muted">{t('sectionCount', { n: topic.chapter_count })} · {t('questionCount', { n: topic.question_count })}</small></div>
+            <div className="home-topic-actions"><button className="btn" type="button" disabled={shareBusy} onClick={() => void shareTopic(topic.id)}><Icon name="share" />{shareBusy && sharingTopicId === topic.id ? t('loading') : t('shareTopic')}</button><Link className="btn primary" to={`/topic/${encodeURIComponent(topic.id)}`}>{t('open')}</Link></div>
             {sharingTopicId === topic.id && shareUrl && <div className="home-share-link"><p role="status">{shareStatus}</p><div><input aria-label={t('shareLink')} readOnly value={shareUrl} onFocus={event => event.currentTarget.select()}/><button className="btn" type="button" onClick={() => void copyShareUrl()}>{t('shareCopyButton')}</button></div></div>}
             {sharingTopicId === topic.id && shareStatus && !shareUrl && <p className="home-share-error" role="alert">{shareStatus}</p>}
           </article>)}</div>}
@@ -168,7 +169,7 @@ export default function HomePage() {
           </article>
         })}
       </section>
-      <div className="home-add-test"><Link className="btn primary" to="/import">＋ {t('addTopic')}</Link></div>
+      <div className="home-add-test"><Link className="btn primary" to="/import"><Icon name="plus" />{t('addTopic')}</Link></div>
     </>}
   </>
 }

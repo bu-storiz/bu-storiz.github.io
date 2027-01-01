@@ -1,3 +1,4 @@
+import { Icon } from './Icon'
 import { useEffect, useMemo, useState } from 'react'
 import { useI18n } from '../lib/useI18n'
 import { supabase } from '../lib/supabase'
@@ -78,13 +79,13 @@ export default function StatsPanel() {
   const locale = lang === 'ru' ? 'ru-RU' : lang === 'ro' ? 'ro-RO' : 'en-US'
 
   return <div className="statistics-page">
-    <header className="statistics-heading"><div><span className="profile-eyebrow">{t('statisticsTitle')}</span><h1>{t('statisticsTitle')}</h1><p className="muted">{t('statsSubtitle')}</p></div></header>
+    <header className="statistics-heading"><div><h1>{t('statisticsTitle')}</h1><p className="muted">{t('statsSubtitle')}</p></div></header>
     {error && <div className="alert error" role="alert">{error}<button className="btn" onClick={() => setReload(value => value + 1)}>{t('reload')}</button></div>}
     {loading ? <div className="card stats-loading">{t('loading')}</div> : <>
       <section className="stats-summary-grid">
-        <article className="card stats-summary-card"><span className="stats-summary-icon">◷</span><small>{t('statsFinishedLabel')}</small><strong>{attempts.length}</strong><span className="muted">{t('statsRecentLimit')}</span></article>
-        <article className="card stats-summary-card"><span className="stats-summary-icon">✓</span><small>{t('statsQuestionsLabel')}</small><strong>{formatPercent(totalCorrect,totalQuestions)}</strong><span className="muted">{t('correctTotal',{correct:totalCorrect,percent:formatPercent(totalCorrect,totalQuestions)})}</span></article>
-        <article className="card stats-summary-card"><span className="stats-summary-icon">▤</span><small>{t('topics')}</small><strong>{byTopic.length}</strong><span className="muted">{t('statsActiveTopics')}</span></article>
+        <article className="card stats-summary-card"><span className="stats-summary-icon"><Icon name="clock" /></span><small>{t('statsFinishedLabel')}</small><strong>{attempts.length}</strong><span className="muted">{t('statsRecentLimit')}</span></article>
+        <article className="card stats-summary-card"><span className="stats-summary-icon"><Icon name="check" /></span><small>{t('statsQuestionsLabel')}</small><strong>{formatPercent(totalCorrect,totalQuestions)}</strong><span className="muted">{t('correctTotal',{correct:totalCorrect,percent:formatPercent(totalCorrect,totalQuestions)})}</span></article>
+        <article className="card stats-summary-card"><span className="stats-summary-icon"><Icon name="folder" /></span><small>{t('topics')}</small><strong>{byTopic.length}</strong><span className="muted">{t('statsActiveTopics')}</span></article>
       </section>
       <section className="card stats-trend-card"><div className="stats-section-heading"><div><h2>{t('accuracyTrend')}</h2><p className="muted">{t('accuracyTrendDescription')}</p></div><span className="pill">{trend.length}</span></div>
         {trend.length > 0 ? <div className="stats-chart-wrap"><svg className="stats-line-chart" viewBox="0 0 100 100" role="img" aria-label={t('accuracyTrend')}>
@@ -101,7 +102,7 @@ export default function StatsPanel() {
       </section>
       <section className="stats-history-section"><div className="stats-section-heading"><div><h2>{t('recentTests')}</h2><p className="muted">{t('statsRecentLimit')}</p></div></div>
         {attempts.length ? <div className="stats-history-list">{attempts.slice(0,10).map(attempt=><article className="card stats-history-item" key={attempt.id}>
-          <span className="stats-history-mark">{attempt.mode==='exam'?'◷':'✓'}</span><div className="stats-history-main"><strong>{topicNames.get(attempt.topic_id)??t('theme')}</strong><small className="muted">{new Date(attempt.finished_at??attempt.started_at).toLocaleString(locale)}</small></div><span className="pill">{formatPercent(attempt.correct,attempt.total)}</span>
+          <span className="stats-history-mark"><Icon name={attempt.mode==='exam'?'clock':'check'}/></span><div className="stats-history-main"><strong>{topicNames.get(attempt.topic_id)??t('theme')}</strong><small className="muted">{new Date(attempt.finished_at??attempt.started_at).toLocaleString(locale)}</small></div><span className="pill">{formatPercent(attempt.correct,attempt.total)}</span>
         </article>)}</div> : <div className="card muted">{t('noHistory')}</div>}
       </section>
     </>}

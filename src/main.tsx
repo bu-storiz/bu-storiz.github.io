@@ -11,6 +11,7 @@ import './styles/components.css'
 import './styles/extras.css'
 import './styles/cloud.css'
 import './styles/liquid-glass.css'
+import './styles/screens.css'
 
 applyTheme(getTheme())
 setScale(getScale())
